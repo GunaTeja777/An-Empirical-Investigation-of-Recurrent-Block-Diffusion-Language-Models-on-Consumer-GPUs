@@ -157,6 +157,7 @@ def benchmark(
     calibrate: bool = False,
     policy_file: Path | None = None,
     fast: bool = False,
+    pilot: bool = False,
 ) -> dict:
     if calibrate and split != "validation":
         raise ValueError("threshold fitting is validation only")
@@ -188,7 +189,18 @@ def benchmark(
         if m.family != "mini":
             raise ValueError("calibration requires MiniBasil")
         grid = policies()
-        if fast:
+        if pilot:
+            # Predeclared pilot subset: two thresholds per metric, sparse probes.
+            names = (
+                "entropy:0.4:1",
+                "entropy:0.8:1,2,3",
+                "probability:0.3:2",
+                "probability:0.7:1,2,3",
+                "stability:0.875:1,2",
+                "stability:1.0:1,2,3",
+            )
+            grid = {name: grid[name] for name in names}
+        elif fast:
             grid = {
                 k: v
                 for k, v in grid.items()

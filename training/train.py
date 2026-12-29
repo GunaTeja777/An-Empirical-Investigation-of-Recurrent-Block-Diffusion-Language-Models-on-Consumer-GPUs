@@ -43,7 +43,6 @@ class TokenBoundary:
         self.buckets = defaultdict(list)
         for row in rows:
             self.buckets[len(row[0])].append(row)
-        self.maximum = max(self.buckets)
         # Reachability, not truncation or artificial padding, makes checkpoints exact.
         self.possible = bytearray(interval + 1)
         self.possible[0] = 1
@@ -77,7 +76,7 @@ class TokenBoundary:
 def scored_count(pair, causal: bool, ignore_pad: bool) -> int:
     ids, start = pair
     start = max(start, int(causal))
-    return len(ids) - start - (ids.count(PAD, start) if ignore_pad else 0)
+    return len(ids) - start - (ids[start:].count(PAD) if ignore_pad else 0)
 
 
 def train(
@@ -140,6 +139,7 @@ def train(
     scaler = torch.amp.GradScaler(device, enabled=mode == "fp16")
     step = seen = work = 0
     elapsed = 0.0
+    prior_tokens = 0
     prior_flops = 0
     prior_hours = 0.0
     origin = None
@@ -151,10 +151,12 @@ def train(
         if state["model"] != asdict(m) or state["data"] != fingerprint:
             raise ValueError("checkpoint model or dataset mismatch")
         model.load_state_dict(state["weights"])
+        prior_tokens = state.get("prior_tokens", 0)
         prior_flops = state.get("prior_flops", 0)
         prior_hours = state.get("prior_gpu_hours", 0.0)
         origin = state.get("initialized_from")
         if init:
+            prior_tokens += state["tokens"]
             prior_flops += state["flops"]
             prior_hours += state["seconds"] / 3600 if state["device"] == "cuda" else 0.0
             origin = str(init)
@@ -186,6 +188,7 @@ def train(
         precision=mode,
         hardware=hardware(),
         initialized_from=origin,
+        prior_tokens=prior_tokens,
         prior_flops=prior_flops,
         prior_gpu_hours=prior_hours,
     )
@@ -322,7 +325,7 @@ def train(
             )
             tmp.replace(path)
             if milestone:
-                snapshot = out / f"tokens-{seen:07d}.pt"
+                snapshot = out / f"tokens-{prior_tokens + seen:07d}.pt"
                 snapshot.hardlink_to(path)
                 if on_checkpoint:
                     on_checkpoint(model, record, snapshot)
