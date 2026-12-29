@@ -1,0 +1,9 @@
+# Aggregate budget: 2 conditions x 2 training seeds x 100 x 8 x 24 = 76,800.
+seeds = [211, 431]
+steps = 100
+batch = 8
+lr = 0.0004
+weight = 0.25
+self_cond = 0.9
+checkpoint_sha256 = "455af2d2c9eacd16ca7b9b075c633a471c165710db3b820d76a07118451f2325"
+data_sha256 = "b35705a874c1e8f95db46806069a02d6cfd6381365330eeb715042d08471126f"
