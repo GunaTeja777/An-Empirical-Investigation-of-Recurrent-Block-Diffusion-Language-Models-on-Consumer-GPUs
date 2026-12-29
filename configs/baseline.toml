@@ -1,0 +1,8 @@
+seed = 551
+data_seed = 1701
+rates = [0.0001, 0.0004, 0.0008]
+batch = 32
+clip = 10.0
+milestones = [16,32,64,128]
+select_step = 64
+tokenizer = "349319003244a0f31e877345d7acb49db465ef6777ed1d1821411ea0838d83c8"

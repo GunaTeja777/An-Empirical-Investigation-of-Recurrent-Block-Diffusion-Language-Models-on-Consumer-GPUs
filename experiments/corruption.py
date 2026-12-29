@@ -47,13 +47,20 @@ def complete_ce(model, tok, rows, mode):
     if any(len(x) != 8 for x in replies):
         raise ValueError("one aligned reply block required")
     labels = torch.tensor(replies, device=logits.device)
-    return F.cross_entropy(
-        logits.float().transpose(1, 2), labels, ignore_index=PAD
-    ), logits
+    # Separate the reduction to avoid CUDA's nondeterministic reduced NLL2d.
+    per = F.cross_entropy(
+        logits.float().flatten(0, 1),
+        labels.flatten(),
+        ignore_index=PAD,
+        reduction="none",
+    )
+    return per.sum() / labels.ne(PAD).sum(), logits
 
 
 def diagnostic(root: Path, tok, checkpoint: Path, source: Path):
-    root.mkdir(exist_ok=False, parents=True)
+    root.mkdir(exist_ok=True, parents=True)
+    if any(p.name != "ce.json" for p in root.iterdir()):
+        raise FileExistsError("Use a fresh diagnostic directory")
     groups = json.loads((source / "data.json").read_text())
     ref = json.loads((source / "211-ce/fit.json").read_text())
     cal = json.loads((source / "calibration.json").read_text())
@@ -66,6 +73,8 @@ def diagnostic(root: Path, tok, checkpoint: Path, source: Path):
         raise ValueError("unmatched schedule or initial checkpoint")
     score = DecimalScore([tok.token_to_id(str(i)) for i in range(10)]).cuda()
     for name in ("ce", "full", "full_existing_score"):
+        if name == "ce" and (root / "ce.json").exists():
+            continue
         if name == "ce":
             model, _ = load_model(source / "211-ce/model.pt", "cuda")
         else:
@@ -100,7 +109,7 @@ def diagnostic(root: Path, tok, checkpoint: Path, source: Path):
                 "EM/digit by pass",
                 [
                     (
-                        r["accuracy"] if "accuracy" in r else r["exact"],
+                        r["exact"],
                         round(r["digit_accuracy"], 3),
                     )
                     for r in passes
@@ -117,6 +126,38 @@ def diagnostic(root: Path, tok, checkpoint: Path, source: Path):
                 raise RuntimeError("reference replay mismatch")
         save_json(root / (name + ".json"), report)
         del model
+
+
+def replay(root: Path, tok: Tokenizer, source: Path):
+    """Recompute post-commit probabilities without fitting or replacing the original traces."""
+    groups = json.loads((source / "data.json").read_text())
+    reports = {}
+    for name in ("ce", "full", "full_existing_score"):
+        original = json.loads((root / (name + ".json")).read_text())
+        path = source / "211-ce/model.pt" if name == "ce" else root / (name + ".pt")
+        model, _ = load_model(path, "cuda")
+        reports[name] = {}
+        for part in ("validation", "test"):
+            passes = inspect_passes(model, tok, groups[part], 47000)
+            for old, new in zip(original[part], passes, strict=True):
+                for a, b in zip(old["rows"], new["rows"], strict=True):
+                    if any(a[k] != b[k] for k in ("id", "preview", "committed_now")):
+                        raise RuntimeError("replay trajectory mismatch")
+            reports[name][part] = passes
+            print(
+                name,
+                part,
+                [
+                    tuple(
+                        round(mean(r[k] for r in p["rows"]), 4)
+                        for k in ("valid_mass", "gold_mass")
+                    )
+                    for p in passes
+                ],
+                flush=True,
+            )
+        del model
+    save_json(root / "post_commit.json", reports)
 
 
 def fixed_examples():
@@ -184,6 +225,9 @@ def memorize(root: Path, tok):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("runs/baseline"))
+    parser.add_argument(
+        "--replay", action="store_true", help="inspect saved checkpoints only"
+    )
     args = parser.parse_args()
     torch.set_num_threads(2)
     source = Path("runs/token-value/120")
@@ -194,6 +238,9 @@ if __name__ == "__main__":
     ):
         raise ValueError("tokenizer mismatch")
     tokenizer = Tokenizer.from_file(str(tokfile))
+    if args.replay:
+        replay(args.root / "corruption", tokenizer, source)
+        raise SystemExit(0)
     diagnostic(
         args.root / "corruption",
         tokenizer,
