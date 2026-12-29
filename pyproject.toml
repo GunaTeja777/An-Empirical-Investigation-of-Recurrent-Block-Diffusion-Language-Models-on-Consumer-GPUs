@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minibasil"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Single-device recurrent block diffusion research"
+dependencies = ["torch==2.9.1", "sympy==1.14.0", "numpy==2.3.5", "tokenizers==0.22.2", "matplotlib==3.10.8"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.0.2", "ruff==0.14.10"]
+
+[project.scripts]
+minibasil = "minibasil.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["minibasil*", "training*", "baselines*", "evaluation*", "experiments*", "data*"]
+exclude = ["artifacts*", "tmp*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,19 @@
+[model]
+width = 64
+heads = 4
+ffn = 192
+cond = 16
+context = 128
+block = 8
+prelude = 1
+core = 2
+coda = 3
+loops = 4
+
+[train]
+batch = 2
+accum = 2
+tokens = 1024
+lr = 0.0005
+checkpointing = false
+validate_every = 4
