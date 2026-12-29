@@ -95,7 +95,20 @@ def compare(root: Path, history_rows: list[dict]) -> dict:
         or lock["binding"]["checkpoint"] != history_rows[-1]["sha256"]
     ):
         raise ValueError("wrong calibration data or weights")
-    ids = None
+    # Reconcile paired results against the actual manifest, not just one another.
+    if checksum(root / "data/manifest.json") != lock["binding"]["data"]:
+        raise ValueError("different manifest from calibration")
+    manifest = read_json(root / "data/manifest.json")
+    for name, expected in manifest["sha256"].items():
+        if checksum(root / "data" / name) != expected:
+            raise ValueError(f"changed data: {name}")
+    test = [
+        json.loads(line)
+        for line in (root / "data/test.jsonl")
+        .read_text(encoding="utf8")
+        .splitlines()[:45]
+    ]
+    ids = [(r["id"], r["question"], r["answer"]) for r in test]
     table = {}
     matched = {}
     for name in ("fixed-1", "fixed-2", "fixed-3", "fixed-4", "adaptive"):
@@ -104,11 +117,9 @@ def compare(root: Path, history_rows: list[dict]) -> dict:
         if data["split"] != "test" or data["binding"] != lock["binding"]:
             raise ValueError("incompatible protocol")
         keys = [(r["id"], r["question"], r["answer"]) for r in rows]
-        if ids is None:
-            ids = keys
         if (
             ids != keys
-            or len(set(keys)) != 45
+            or len({key[0] for key in keys}) != 45
             or set(Counter(r["kind"] for r in rows).values()) != {5}
         ):
             raise ValueError("test set pairing failed")
@@ -116,6 +127,20 @@ def compare(root: Path, history_rows: list[dict]) -> dict:
         for k in ("layers", "flops", "tokens", "seconds"):
             if not math.isclose(s["total_" + k], sum(r[k] for r in rows)):
                 raise ValueError(f"inconsistent {k} accounting")
+        if (
+            data["mode"] != name
+            or data["selection"] != lock["selected"]
+            or s["pad_tokens"] != sum(r["pad_tokens"] for r in rows)
+            or not math.isclose(s["padding_rate"], s["pad_tokens"] / s["total_tokens"])
+            or not math.isclose(
+                s["accuracy"], sum(r["correct"] for r in rows) / len(rows)
+            )
+            or not math.isclose(
+                s["loops"],
+                sum(r["loops"] for r in rows) / sum(r["passes"] for r in rows),
+            )
+        ):
+            raise ValueError("inconsistent mode, policy or measured metrics")
         if any(
             r["layers"] != r["passes"] + 2 * r["loops"] + 3 * r["reads"] for r in rows
         ):
@@ -127,6 +152,10 @@ def compare(root: Path, history_rows: list[dict]) -> dict:
             **s,
             correct=sum(r["correct"] for r in rows),
             completed=sum(r["complete"] for r in rows),
+            total_passes=sum(r["passes"] for r in rows),
+            total_loop_visits=sum(r["loops"] for r in rows),
+            total_readouts=sum(r["reads"] for r in rows),
+            total_checks=sum(r["checks"] for r in rows),
             probe_flops_total=sum(r["probe_flops"] for r in rows),
             distinct_outputs=len({r["output"] for r in rows}),
             most_common=Counter(r["output"] for r in rows).most_common(3),
@@ -137,12 +166,16 @@ def compare(root: Path, history_rows: list[dict]) -> dict:
         r["id"]
         for r in (
             json.loads(line)
-            for line in (root / "data/train.jsonl").read_text().splitlines()
+            for line in (root / "data/train.jsonl")
+            .read_text(encoding="utf8")
+            .splitlines()
         )
     }
     validation = {
         json.loads(line)["id"]
-        for line in (root / "data/validation.jsonl").read_text().splitlines()
+        for line in (root / "data/validation.jsonl")
+        .read_text(encoding="utf8")
+        .splitlines()
     }
     if (train | validation) & {key[0] for key in ids}:
         raise ValueError("split overlap")

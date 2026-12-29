@@ -36,6 +36,13 @@ python -m scripts.validate_checkpoint --checkpoint runs/verified/fit/last.pt --d
 - Checkpoint SHA-256 `805ba6e536b45a0540baaae15b5e73d787c183a3159a9a8428c0e79639650dfe`. Three direct-answer validation prompts, fast calibration on the same prompts, 16-token budget, two commits/pass. [All fixed depths and adaptive table](../README.md#measurements-on-this-laptop). The entropy rule exited at one on every pass. Fixed-four and adaptive both emitted only padding (0/3 complete, 0 correct/min). **Not a successful reasoning result.** The 49.6% estimated work and 49.0% latency reduction merely reflect near-fixed-one computation at the accuracy floor. There were 2,097,408 estimated extra score operations/question over fixed-one. Typical outputs and all timings remain in the ignored run directory.
 - The observed padding collapse is consistent with a very short run on frequently aligned examples, not proof of a specific cause. Next diagnostic: track padding/EOS frequency and per-category validation performance as the fixed-depth model learns. Do not select on the test split.
 
-## Outstanding
+## Status before the 1M pilot
 
 No long training, multi-seed final comparison, OOD/test generation, GSM8K download, or genuine reward-driven fine-tuning was performed. The larger experiment requires an explicit training-budget decision. Optional objective code was exercised with controlled test rewards only. There is no unresolved GPU execution blocker.
+
+## 2026-12-29 • Authorized 1M-token pilot
+
+- **Before training:** replayed the 13-update model and inspected logits, PAD/EOS/FINAL frequencies, scoring masks and EOS commit ordering. PAD was the top prediction for all 120 open positions observed across passes. Enabled `ignore_pad` for this pilot only, retaining full-block corruption and EOS supervision. A separate 15M model memorized 2+3 and 3+4 at step 125, six of six free decodes correct. The complete suite passed (29 tests), including CUDA and upstream parity.
+- **Training:** started fresh, seed 42. Exactly 600,000 pretraining and 400,000 aligned SFT tokens. Ten checkpoint hashes verified; 90 sample generations recorded. Peak allocated GPU tensors 1,415.02 MiB, 3,124 aligned tokens/s. Validation loss 2.682 → 1.572 in pretraining and 1.820 → 1.789 in SFT. At the last checkpoint all nine numeric responses terminated, none correct.
+- **Evaluation:** validation-only selection picked entropy confidence ≥0.4 at loop 1. Verified the same 45 held-out questions against the manifest for all five modes. Every mode scored 0/45 with no PAD. Adaptive was identical to fixed-one on 45/45 outputs. Estimated work fell 49.73% and observed latency 11.71% versus fixed-four, but the baseline accuracy floor prevents a preservation claim. No additional experiments launched.
+- [Complete results, hashes, artifact locations and reproduction commands](pilot_results.md). This pilot supersedes the earlier smoke-only status, not the separate confirmatory protocol.

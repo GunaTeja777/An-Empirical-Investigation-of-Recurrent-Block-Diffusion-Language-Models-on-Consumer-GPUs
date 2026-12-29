@@ -4,7 +4,7 @@
 
 Can a block denoiser decide how many times to reuse its transformer core without sacrificing mathematical accuracy? MiniBasil is a from-scratch, instrumented reduction of [Basil 1B](https://arxiv.org/abs/2612.37545v1). Fixed and adaptive inference use **one checkpoint**, not separately trained classifiers. The experiment charges every intermediate prediction for the coda, output head and stopping rule it actually ran.
 
-**Status:** implementation and short hardware verification complete. **No evidence yet of preserved reasoning accuracy.** The full-size checkpoint trained for only 13 updates. It emitted padding on three validation examples at both fixed-four and adaptive depth. No final test, OOD, GSM8K, long training or post-training result is claimed.
+**1M-token pilot complete on the RTX 3050 Laptop GPU.** The model stopped returning padding but scored **0/45** on held-out arithmetic and reasoning questions at every depth. The validation-selected policy exited after one loop on every pass. It used 49.7% less estimated work and 11.7% less measured time than fixed-four, but established neither adaptive behavior nor preserved reasoning accuracy. [Pilot report: diagnosis, ten milestones, five inference modes and limitations](docs/pilot_results.md). No larger study has run.
 
 [Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
 
@@ -24,7 +24,7 @@ The network has untied embeddings and head, full multi-head attention, RoPE, gat
 
 For each block, draw $t\sim U[.001,1]$ and keep each token with probability $\alpha=.001+.999(1-t)$, otherwise replace uniformly. The denoiser sees its own noisy block and strictly earlier clean blocks. With true and model noisy probabilities divided by their respective masses at the observed token ($r_j,s_j$), the exact tokenwise negative DUO ELBO is
 $$-\frac{\dot\alpha}{V\alpha}\sum_j (s_j-r_j+r_j\log(r_j/s_j)).$$
-We average scored tokens, including final alignment padding but excluding batch-tail padding. SFT scores replies only. AR controls use shifted next-token cross-entropy. See [the derivation and parameter accounting](docs/reference.md) and [oracle test](tests/test_model.py).
+We average scored tokens, excluding extra batch-tail padding. The reference-style default scores alignment PAD. The [1M pilot](configs/pilot.toml) instead excludes all PAD from the numerator and denominator while retaining alignment corruption and EOS supervision. SFT scores replies only. AR controls use shifted next-token cross-entropy. See [the derivation and parameter accounting](docs/reference.md) and [oracle test](tests/test_model.py).
 
 The exit score is mean normalized entropy confidence, mean maximum probability, or consecutive argmax agreement on open positions. A probe runs the **real shared coda** on a branch; recurrence continues from the original core state. No extra trainable parameters. With $S$ loops and $R$ readouts the cost is $1+2S+3R$ transformer layers per denoising pass: 6/8/10/12 at fixed depths, **21** when probing all depths and never exiting. High confidence can mean confidently wrong answers. Validation selects among policies by measured accuracy and estimated work, not confidence alone.
 
@@ -65,6 +65,8 @@ python -m scripts.validate_checkpoint --checkpoint runs/check/fit/last.pt --data
 
 ### Measurements on this laptop
 
+The numbers below are the **original smoke run**, not the [1M pilot](docs/pilot_results.md). The pilot uses larger batches and short sequences without checkpoint recomputation; do not project its runtime from this profile.
+
 Final deterministic full-size profile, seed 42, BF16, two rows × four accumulation steps with activation checkpointing, 512 training questions. The 4,096-token target ended at 4,400 aligned tokens (13 optimizer steps); training-region wall time 22.05 s, 199.5 tokens/s overall, **218.9 tokens/s** excluding two warm-up updates. Peak allocated GPU tensor memory was 335.1 MiB, **482.0 MiB** on a separate max-context, four-loop stress update. These are not total board usage. At the warm rate, 1M tokens would take ~1.27 h and 100M ~127 h **per model/seed**, excluding evaluation, checkpoint I/O and thermal drift.
 
 | Three validation prompts, direct mode | Loops/pass | Layers/question | Est. GFLOP/question | ms/question | Output tok/s | Exact |
@@ -76,6 +78,17 @@ Final deterministic full-size profile, seed 42, BF16, two rows × four accumulat
 | Adaptive | 1 | 48 | 5.534 | 326.8 | 49.0 | 0/3 |
 
 Smoke settings: 16 generated tokens, two commits per pass, batch one. Validation was reused for the smoke comparison; this is **not an independent test**. Entropy confidence ≥0.01 always exited immediately. The apparent 49.6% work reduction is a degenerate fixed-one policy with zero completed answers. Timing differences at this size are noisy. [Detailed log](docs/experiment_log.md).
+
+## Reproducing the 1M-token pilot
+
+Follow the [diagnostic and overfit procedure](docs/pilot_results.md#reproduction) first. In a fresh output directory, the [pilot driver](experiments/pilot.py) trains from random initialization for exactly 600K aligned pretraining tokens and 400K reply-only SFT tokens, saves a checkpoint and nine validation predictions every 100K, calibrates on 18 validation questions, then evaluates the five modes on 45 common test questions.
+
+```powershell
+python -m experiments.pilot --out runs/pilot-1m
+python -m scripts.pilot_summary --root runs/pilot-1m
+```
+
+Use the summary command with `--progress` while training. The completed run scored 668,585 non-PAD targets over 1,435 updates, averaging 3,124 aligned tokens/s and peaking at 1,415 MiB allocated. See [the results](docs/pilot_results.md#held-out-comparison) before considering larger runs.
 
 ## Data and training
 
@@ -90,7 +103,7 @@ python -m minibasil train --stage short --init runs/sft/last.pt --out runs/short
 - [Generator](data/synthetic.py): exact integers, rational fractions, one-variable equations, arithmetic sequences, multi-operation expressions and word problems. Python answers are cross-checked with SymPy. Dedupe uses prompt text and canonical task/operand IDs, including commutative pairs. Independent deterministic split streams produce train, validation, test, OOD operands (1,000–4,999 vs 1–999), held-out wording and longer compositions. This prevents exact duplicates, not all algebraically equivalent subexpressions.
 - [Tokenizer](data/tokenize.py): train-only byte-level BPE with a deterministic alphabet/trigram coverage corpus to reach exactly 4,096 entries even on smoke data. Individual digits and operators cannot merge into adjacent text. Special tokens specify direct or trace response, reply boundary, final answer and EOS. One aligned document per row. Split and tokenizer hashes bind checkpoints to data.
 - [Trainer](training/train.py): default [debug config](configs/debug.toml); pass `--config configs/mini.toml` for 15M. Set `--batch`, `--accum`, `--seed`, `--precision`, `--validate-every` or `--lr`; `--fixed 1` through `--fixed 4` for fixed training, `--self-cond 0` for the no-feedback training ablation. `--auxiliary` weights the mean earlier-depth objective. AdamW replaces Basil's matrix Muon/AdamW mixture. No EMA or schedule by default.
-- Budgets count aligned document tokens including prompts, not extra batch padding. Finish the optimizer step that crosses the target. Resume with the original settings and a larger **total** budget. Checkpoints contain optimizer, scaler, step, cumulative work, config and dataset fingerprint; random streams are reconstructed per step. `--init` starts a new optimizer stage. Validation logging uses a fixed small subset (up to four batches), distinct from policy calibration.
+- Budgets count aligned document tokens including prompts, not extra batch padding. By default finish the optimizer step that crosses the target. The pilot instead samples whole documents to meet exact 100K boundaries. Resume with the original settings and a larger **total** budget. Checkpoints contain optimizer, scaler, step, cumulative work, config and dataset fingerprint; random streams are reconstructed per step. `--init` starts a new optimizer stage. Validation loss uses a fixed small subset (up to four batches). Calibration can reuse validation prompts but never test prompts.
 
 ## Calibration and evaluation
 
