@@ -17,9 +17,12 @@ def objective(
     aux: float = 0.0,
     *,
     ignore_pad: bool = False,
+    denoising_loss: str = "duo",
 ) -> tuple[Tensor, int]:
     """Per-token losses and estimated work for this microbatch (excluding optimizer)."""
     m = model.cfg
+    if denoising_loss not in ("duo", "ce"):
+        raise ValueError("unknown denoising objective")
     b, n = ids.shape
     # The corruption region must still cover alignment slots: leaving them
     # clean and giving them sigma=0 would reveal the true answer length.
@@ -69,6 +72,11 @@ def objective(
         result = model(pair, **kwargs, latent=latent, auxiliary=aux > 0)
 
         def score(z):
+            if denoising_loss == "ce":
+                return (
+                    F.cross_entropy(z.float().transpose(1, 2), ids, reduction="none")
+                    * scored
+                )
             return duo(z, xt, ids, a, da, scored)
 
         cost = ops(m, 2 * n, n, loops, result.reads, feedback=latent is not None)

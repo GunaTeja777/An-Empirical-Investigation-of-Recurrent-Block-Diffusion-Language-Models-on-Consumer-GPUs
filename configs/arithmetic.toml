@@ -1,0 +1,9 @@
+# Diagnostic cap per arm, not an extension of the pilot.
+seed = 101
+steps = 200
+every = 50
+batch = 16
+lr = 0.0004
+ar_lr = 0.001
+self_cond = 0.9
+decoding_seeds = [811,812,813]

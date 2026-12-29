@@ -8,6 +8,8 @@ Can a block denoiser decide how many times to reuse its transformer core without
 
 [Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
 
+**Single-digit diagnostic:** [Results and commands](docs/arithmetic.md). Five short, data-matched controls all scored 0/10 on unseen combinations, despite up to 31/35 correct on training pairs. A separate numerical regression readout reached 10/10 even on frozen random features. That is a positive control, not MiniBasil generation. No training on harder levels or further adaptive search was launched.
+
 ## Design
 
 | | Basil 1B | MiniBasil | Debug |
