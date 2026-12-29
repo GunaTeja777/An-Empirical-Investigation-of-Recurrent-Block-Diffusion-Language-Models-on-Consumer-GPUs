@@ -38,7 +38,7 @@ def paired(pairs:list[tuple[dict,dict]],draws:int=2000)->dict:
     values=estimate(x)
     names=["accuracy_delta_pp","compute_saved_pct","latency_saved_pct"]
     return dict(seeds=sorted(seeds),questions=len(keys),
-                metrics={n:dict(value=v,ci95=[l,h]) for n,v,l,h in zip(names,values,lo,hi)},
+                metrics={n:dict(value=v,ci95=[low,high]) for n,v,low,high in zip(names,values,lo,hi)},
                 meets_point_targets=bool(values[0]>=-2 and values[1]>=20),
                 floor_warning=not any(r["correct"] for a,_ in pairs for r in a["rows"]),
                 exploratory=len(seeds)<3)

@@ -83,6 +83,13 @@ class Transformer(nn.Module):
             self.final_mod=zero(nn.Linear(c,2*d))
             self.loophole=zero(nn.LayerNorm(d,bias=False))
             zero(self.head)
+        # Match DiTBackbone.init_weights; retain the zero modulation/head scheme.
+        for module in self.modules():
+            if isinstance(module,nn.Linear) and not (cfg.diffusion and (
+                module is self.head or module is self.final_mod or any(module is b.mod for b in (*self.prelude,*self.core,*self.coda)))):
+                nn.init.xavier_uniform_(module.weight)
+                if module.bias is not None:
+                    nn.init.zeros_(module.bias)
         assert sum(p.numel() for p in self.parameters())==cfg.parameters()
 
     def forward(self,ids:Tensor,*,loops:int,mask:Tensor|None=None,sigma:Tensor|None=None,

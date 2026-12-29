@@ -11,10 +11,9 @@ import torch
 
 
 def seed_all(seed:int)->None:
-    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG",":4096:8")
     random.seed(seed)
     torch.manual_seed(seed)
-    torch.use_deterministic_algorithms(True,warn_only=True)
+    torch.use_deterministic_algorithms(True)
     torch.backends.cudnn.benchmark=False
 
 
@@ -42,7 +41,7 @@ def precision(device:str,mode:str)->str:
 def amp(device:str,mode:str):
     if mode=="fp32":
         return nullcontext()
-    return torch.autocast(device,dtype={"fp16":torch.float16,"bf16":torch.bfloat16}[mode])
+    return torch.autocast(device,cache_enabled=False,dtype={"fp16":torch.float16,"bf16":torch.bfloat16}[mode])
 
 
 def sync(device:str):

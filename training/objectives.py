@@ -30,7 +30,9 @@ def objective(model:Transformer,ids:Tensor,valid:Tensor,loops:int,rate:float,aux
         latent=None
         extra=0
         if rate>0:
-            with torch.no_grad():
+            # Never let no-grad casts enter the graded pass's AMP cache.
+            with torch.no_grad(), torch.autocast(ids.device.type,enabled=torch.is_autocast_enabled(ids.device.type),
+                                                   dtype=torch.get_autocast_dtype(ids.device.type),cache_enabled=False):
                 latent=model(pair,**kwargs,latent_only=True).latent
                 if rate<1:
                     latent=latent*(torch.rand(b,1,1,device=ids.device)<rate)
@@ -46,5 +48,5 @@ def objective(model:Transformer,ids:Tensor,valid:Tensor,loops:int,rate:float,aux
     replay=0
     if train and model.checkpointing:
         seq=2*n if m.diffusion else n-1
-        replay=ops(m,seq,0,loops,result.reads)-ops(m,seq,0,0,0)+ops(m,seq,0,0,0)
+        replay=ops(m,seq,0,loops,result.reads,blocks_only=True)
     return loss,b*(extra+(3 if train else 1)*cost+replay)

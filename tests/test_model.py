@@ -102,7 +102,8 @@ def test_gradient():
     x=torch.arange(4)
     y=torch.tensor([0,2,1,3])
     a,da=schedule(torch.tensor([.001,.33,.94,0.],dtype=torch.double))
-    f=lambda logits:duo(logits,x,y,a,da,a<1)
+    def f(logits):
+        return duo(logits,x,y,a,da,a<1)
     assert torch.autograd.gradcheck(f,(z,))
     loss=f(z*1000)
     assert torch.isfinite(loss).all() and loss[-1]==0
