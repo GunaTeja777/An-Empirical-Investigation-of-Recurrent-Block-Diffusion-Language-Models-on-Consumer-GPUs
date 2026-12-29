@@ -1,4 +1,41 @@
 # Experiment log
 
 ## 2026-12-29 • Reference audit
-Empty repository; Windows build 26300, system Python 3.14.6 and CPU-only torch 2.13.0. NVIDIA driver 595.79 reports 4096 MiB and CUDA ceiling 13.2. Selected an isolated 3.12 environment. Inspected arXiv:2612.37545v1 and Rhine-AI-Lab/basil at 4df164f4ad5c331e0c702e3b9184942864496357, including the pure PyTorch reference in src/rl/duo_loss.py. No model trained yet.
+Started from an empty repository. Windows 11 build 26300, system Python 3.14.6 and CPU-only torch 2.13.0. NVIDIA driver 595.79 reports 4096 MiB and CUDA ceiling 13.2. Inspected arXiv:2612.37545v1 and Rhine-AI-Lab/basil at `4df164f4ad5c331e0c702e3b9184942864496357`, including the pure PyTorch reference in `src/rl/duo_loss.py`. [Reference notes](reference.md). No pretrained weights used. Defined success criteria before held-out testing.
+
+## Implementation verification
+
+- An early CPU suite passed the reference loss and gradient comparison and mask/leakage tests. A CPU debug run traversed all three stages, calibration and reporting. On three validation prompts, no answers were correct. Repeated probes made estimated work **49.9% higher** than fixed-four in that preliminary run; it preceded the final initialization/seed settings.
+- Created an isolated CPython 3.12.10 environment with torch 2.9.1+cu128, capability 8.6 and working CUDA/BF16. Torch reported 4,294,508,544 bytes. First CUDA suite exposed a checkpoint recomputation mismatch: the no-grad teacher's autocast cache polluted the graded pass. Disabled cast caching in that pass and the managed AMP context. Used a new local pytest temp directory after Windows denied use of shared temp paths. Switched from warn-only to strict deterministic algorithms and set cuBLAS workspace configuration before CUDA initialization.
+- **Final suite: 26 passed, no skips**, including both CPU and GPU, all four physical model families, upstream DUO fallback value/gradient comparisons, shape, masks, no target/future leakage with nonzero weights, self-conditioning, shared recurrent execution, auxiliary supervision, data and BPE, checkpoint replay, policy decisions, compute accounting, paired statistics and scripted-reward optional update paths. Ruff check passed. No Triton kernel test or external benchmark was run.
+
+## Final CUDA smoke • debug
+
+Command: `python -m scripts.smoke --device cuda --out runs/debug-final`. Seed 42; generator 17, 180 train rows and 18 per held-out split. BF16, two rows × two microbatches, auxiliary coefficient 0.2. These are optimizer plumbing checks, not converged losses.
+
+| Stage | Steps | Aligned tokens | Last train loss | Validation loss | Peak MiB |
+|---|---:|---:|---:|---:|---:|
+| Pretraining | 3 | 560 | 7.6571 | 8.1931 | 141.2 |
+| Reasoning SFT | 2 | 344 | 7.5391 | 7.8883 | 158.6 |
+| Short solutions | 2 | 448 | 7.9745 | 8.7871 | 187.5 |
+
+Total timed training 0.00171 GPU-hours. On three validation prompts, trace mode, 16-token cap and two commits per pass, the fast grid selected stability ≥0.5. Mean two visits instead of four, but 16 coda/head reads instead of eight per question. Estimated 336.4 vs 329.5 MFLOP/question (**2.1% more**), latency 528.4 vs 506.3 ms (**4.4% slower**), 0/3 complete or correct in both. Additional coda projections more than erased the small layer savings (88 vs 96). No claim about generalization.
+
+## Full-size profile and validation • seed 42
+
+Commands from the root with `CUBLAS_WORKSPACE_CONFIG=:4096:8`:
+
+```text
+python -m scripts.profile --device cuda --out runs/verified
+python -m scripts.validate_checkpoint --checkpoint runs/verified/fit/last.pt --data runs/verified/data --out runs/verified/validation
+```
+
+- Theoretical and instantiated size **14,896,768**. BF16 autocast, AdamW, batch 2, accumulation 4, checkpointed blocks. Data seed 17, 512 train and 18 per held-out split, manifest SHA-256 `c645be995ed26ac372d3a03b6452bbd9d3c1beb5ceff89582692c9a0b02699ae`. No SFT for this profile.
+- 4,400 aligned tokens in 13 updates, 22.054 timed seconds (0.006126 GPU-hours), 2.035×10¹² estimated training operations. Final train loss 5.0763; validation loss 6.7369. Overall 199.5 tokens/s, warm 218.9 tokens/s (last 11 updates). Peak allocated tensors 335.15 MiB. Separate random-init stress step: two 256-token rows, four loops, loss 7.1623, peak 482.05 MiB. No OOM. This is not a maximum batch-size search.
+- An earlier seed-stream implementation measured 256.5 warm tokens/s, 346.8 MiB stress peak and a 108 h projection. The final implementation separates seed and stage streams. Use the final **126.9 h per 100M tokens** projection, not the faster preliminary run. Short sequences, thermal state, power limits, checkpoint I/O, calibration and generation can change elapsed time substantially. No 100M-token job was launched.
+- Checkpoint SHA-256 `805ba6e536b45a0540baaae15b5e73d787c183a3159a9a8428c0e79639650dfe`. Three direct-answer validation prompts, fast calibration on the same prompts, 16-token budget, two commits/pass. [All fixed depths and adaptive table](../README.md#measurements-on-this-laptop). The entropy rule exited at one on every pass. Fixed-four and adaptive both emitted only padding (0/3 complete, 0 correct/min). **Not a successful reasoning result.** The 49.6% estimated work and 49.0% latency reduction merely reflect near-fixed-one computation at the accuracy floor. There were 2,097,408 estimated extra score operations/question over fixed-one. Typical outputs and all timings remain in the ignored run directory.
+- The observed padding collapse is consistent with a very short run on frequently aligned examples, not proof of a specific cause. Next diagnostic: track padding/EOS frequency and per-category validation performance as the fixed-depth model learns. Do not select on the test split.
+
+## Outstanding
+
+No long training, multi-seed final comparison, OOD/test generation, GSM8K download, or genuine reward-driven fine-tuning was performed. The larger experiment requires an explicit training-budget decision. Optional objective code was exercised with controlled test rewards only. There is no unresolved GPU execution blocker.
