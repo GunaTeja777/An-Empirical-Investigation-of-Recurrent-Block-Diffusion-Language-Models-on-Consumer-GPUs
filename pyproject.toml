@@ -16,7 +16,7 @@ dev = ["pytest==9.0.2", "ruff==0.14.10"]
 minibasil = "minibasil.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["minibasil*", "training*", "baselines*", "evaluation*", "experiments*", "data*"]
+include = ["minibasil*", "training*", "baselines*", "evaluation*", "experiments*", "data*", "scripts*"]
 exclude = ["artifacts*", "tmp*"]
 namespaces = false
 
