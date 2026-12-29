@@ -79,6 +79,8 @@ class Train:
     stage: str = "pretrain"
     precision: str = "auto"
     flops: float = 0.0
+    ignore_pad: bool = False
+    checkpoint_tokens: int = 0
 
 
 def config(path: str | Path) -> tuple[Model, Train]:

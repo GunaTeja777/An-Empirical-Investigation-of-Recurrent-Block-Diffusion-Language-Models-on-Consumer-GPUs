@@ -134,6 +134,9 @@ def decode(
             generated += chunk
     sync(device)
     return generated, dict(
-        **asdict(stats), tokens=len(generated), pad_tokens=generated.count(PAD),
-        eos=EOS in generated, seconds=time.perf_counter() - start
+        **asdict(stats),
+        tokens=len(generated),
+        pad_tokens=generated.count(PAD),
+        eos=EOS in generated,
+        seconds=time.perf_counter() - start,
     )

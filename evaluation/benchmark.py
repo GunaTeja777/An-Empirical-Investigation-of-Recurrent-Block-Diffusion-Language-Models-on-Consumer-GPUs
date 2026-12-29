@@ -88,6 +88,14 @@ def summarize(rows: list[dict]) -> dict:
     seconds = total("seconds")
     return dict(
         n=n,
+        total_flops=total("flops"),
+        total_layers=total("layers"),
+        total_tokens=total("tokens"),
+        pad_tokens=total("pad_tokens"),
+        padding_rate=total("pad_tokens") / max(1, total("tokens")),
+        any_pad_rate=sum(r["pad_tokens"] > 0 for r in rows) / n,
+        eos_rate=total("eos") / n,
+        total_seconds=seconds,
         accuracy=total("correct") / n,
         completion=total("complete") / n,
         loops=total("loops") / max(1, total("passes")),
@@ -230,7 +238,16 @@ def benchmark(
                 # No silent truncation or selective denominator.
                 from minibasil.inference.decode import Stats
 
-                ids, stats = [], dict(**asdict(Stats()), tokens=0, seconds=0.0)
+                ids, stats = (
+                    [],
+                    dict(
+                        **asdict(Stats()),
+                        tokens=0,
+                        seconds=0.0,
+                        pad_tokens=0,
+                        eos=False,
+                    ),
+                )
             else:
                 ids, stats = decode(model, prefix, budget, depth, mode, policy, commit)
             result = grade(tok, ids, r["answer"], reasoning)
@@ -239,6 +256,7 @@ def benchmark(
             rows.append(
                 dict(
                     id=r["id"],
+                    question=r["question"],
                     kind=r["kind"],
                     answer=r["answer"],
                     overflow=overflow,

@@ -1,0 +1,25 @@
+# 1M aligned tokens in total. The SFT stage starts from pretraining weights.
+[model]
+width = 384
+heads = 6
+ffn = 1536
+cond = 64
+context = 256
+block = 8
+prelude = 1
+core = 2
+coda = 3
+loops = 4
+vocab = 4096
+
+[train]
+batch = 16
+accum = 1
+tokens = 1000000
+lr = 0.0003
+checkpointing = false
+validate_every = 25
+checkpoint_tokens = 100000
+ignore_pad = true
+seed = 42
+precision = "bf16"

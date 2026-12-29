@@ -5,12 +5,14 @@ import json
 from pathlib import Path
 import random
 import time
+from typing import Callable
+from collections import defaultdict
 
 import torch
 from tokenizers import Tokenizer
 
 from data.synthetic import read, verify
-from data.tokenize import encode, batch
+from data.tokenize import encode, batch, PAD
 from minibasil.config import Model, Train
 from minibasil.modeling.network import Transformer
 from minibasil.runtime import (
@@ -33,6 +35,51 @@ def load_model(path: Path, device: str) -> tuple[Transformer, dict]:
     return model.to(device).eval(), state
 
 
+class TokenBoundary:
+    """Draw ordinary batches except near a checkpoint, where whole rows must fit."""
+
+    def __init__(self, rows, interval: int):
+        self.rows = rows
+        self.buckets = defaultdict(list)
+        for row in rows:
+            self.buckets[len(row[0])].append(row)
+        self.maximum = max(self.buckets)
+        # Reachability, not truncation or artificial padding, makes checkpoints exact.
+        self.possible = bytearray(interval + 1)
+        self.possible[0] = 1
+        for n in range(1, interval + 1):
+            self.possible[n] = any(
+                n >= k and self.possible[n - k] for k in self.buckets
+            )
+        if not self.possible[interval]:
+            raise ValueError("checkpoint interval cannot be tiled by whole examples")
+
+    def draw(self, remaining: int, size: int):
+        rows = []
+        for _ in range(size):
+            if not remaining:
+                break
+            row = random.choice(self.rows)
+            length = len(row[0])
+            if length > remaining or not self.possible[remaining - length]:
+                legal = [
+                    k
+                    for k in self.buckets
+                    if k <= remaining and self.possible[remaining - k]
+                ]
+                length = random.choice(legal)
+                row = random.choice(self.buckets[length])
+            rows.append(row)
+            remaining -= length
+        return rows
+
+
+def scored_count(pair, causal: bool, ignore_pad: bool) -> int:
+    ids, start = pair
+    start = max(start, int(causal))
+    return len(ids) - start - (ids.count(PAD, start) if ignore_pad else 0)
+
+
 def train(
     m: Model,
     c: Train,
@@ -42,6 +89,7 @@ def train(
     *,
     resume: bool = False,
     init: Path | None = None,
+    on_checkpoint: Callable[[Transformer, dict, Path], None] | None = None,
 ) -> dict:
     if (
         min(c.batch, c.accum, c.tokens, c.validate_every) < 1
@@ -66,7 +114,14 @@ def train(
             raise ValueError("unverified solution")
         return [encode(tok, r, m.block, c.stage) for r in examples]
 
+    if c.checkpoint_tokens and (
+        c.checkpoint_tokens < 0 or c.flops or c.tokens % c.checkpoint_tokens
+    ):
+        raise ValueError(
+            "exact token checkpoints require whole intervals and a token budget"
+        )
     rows = prepare("train")
+    boundary = TokenBoundary(rows, c.checkpoint_tokens) if c.checkpoint_tokens else None
     val = prepare("validation")
     model = Transformer(m, c.checkpointing).to(device)
     groups = [
@@ -88,6 +143,7 @@ def train(
     prior_flops = 0
     prior_hours = 0.0
     origin = None
+    supervised = 0
     if resume or init:
         state = torch.load(
             path if resume else init, map_location="cpu", weights_only=True
@@ -109,8 +165,12 @@ def train(
                 )
 
             for k, v in asdict(c).items():
-                if k not in ("tokens", "flops") and state["train"][k] != v:
+                if (
+                    k not in ("tokens", "flops")
+                    and state["train"].get(k, getattr(Train(), k)) != v
+                ):
                     raise ValueError(f"resume mismatch: {k}")
+            supervised = state.get("supervised_tokens", 0)
             opt.load_state_dict(state["optimizer"])
             scaler.load_state_dict(state["scaler"])
             step, seen, work, elapsed = (
@@ -155,12 +215,22 @@ def train(
         total = 0.0
         count = 0
         depths = []
-        micro = [random.choices(rows, k=c.batch) for _ in range(c.accum)]
+        if boundary:
+            left = c.checkpoint_tokens - seen % c.checkpoint_tokens
+            selected = boundary.draw(left, c.batch * c.accum)
+            micro = [
+                selected[i : i + c.batch] for i in range(0, len(selected), c.batch)
+            ]
+        else:
+            micro = [random.choices(rows, k=c.batch) for _ in range(c.accum)]
         scored = sum(
-            len(ids) - s - int(not m.diffusion and s == 0)
+            scored_count(pair, not m.diffusion, c.ignore_pad)
             for part in micro
-            for ids, s in part
+            for pair in part
         )
+        if not scored:
+            raise ValueError("empty target batch")
+        supervised += scored
         for part in micro:
             ids, valid = batch(part, m.context, device)
             count += sum(len(x) for x, _ in part)
@@ -168,7 +238,13 @@ def train(
             depths.append(loops)
             with amp(device, mode):
                 losses, cost = objective(
-                    model, ids, valid, loops, c.self_cond, c.auxiliary
+                    model,
+                    ids,
+                    valid,
+                    loops,
+                    c.self_cond,
+                    c.auxiliary,
+                    ignore_pad=c.ignore_pad,
                 )
                 loss = losses.sum() / scored
             scaler.scale(loss).backward()
@@ -195,6 +271,7 @@ def train(
             seconds=elapsed,
             step_seconds=duration,
             step_tokens=count,
+            supervised_tokens=supervised,
             tokens_s=seen / elapsed,
             gpu_hours=elapsed / 3600 if device == "cuda" else 0.0,
             peak_mib=torch.cuda.max_memory_allocated() / 2**20
@@ -203,7 +280,10 @@ def train(
         )
         if not torch.isfinite(total):
             raise FloatingPointError(record)
-        save = finished() or step % c.validate_every == 0
+        milestone = bool(boundary and seen % c.checkpoint_tokens == 0)
+        save = (
+            finished() or milestone or (not boundary and step % c.validate_every == 0)
+        )
         if save:
             model.eval()
             seed_all(10_000_000)
@@ -212,11 +292,17 @@ def train(
                 for i in range(0, min(len(val), 4 * c.batch), c.batch):
                     x, mask = batch(val[i : i + c.batch], m.context, device)
                     losses, _ = objective(
-                        model, x, mask, c.fixed or m.depth, float(c.self_cond > 0)
+                        model,
+                        x,
+                        mask,
+                        c.fixed or m.depth,
+                        float(c.self_cond > 0),
+                        ignore_pad=c.ignore_pad,
                     )
                     summed += float(losses.sum())
-                    denom += int(mask.sum()) - int(not m.diffusion) * int(
-                        mask[:, 0].sum()
+                    denom += sum(
+                        scored_count(pair, not m.diffusion, c.ignore_pad)
+                        for pair in val[i : i + c.batch]
                     )
             record["validation_loss"] = summed / denom
             tmp = path.with_suffix(".tmp")
@@ -228,15 +314,21 @@ def train(
                     scaler=scaler.state_dict(),
                     step=step,
                     tokens=seen,
+                    supervised_tokens=supervised,
                     flops=work,
                     seconds=elapsed,
                 ),
                 tmp,
             )
             tmp.replace(path)
+            if milestone:
+                snapshot = out / f"tokens-{seen:07d}.pt"
+                snapshot.hardlink_to(path)
+                if on_checkpoint:
+                    on_checkpoint(model, record, snapshot)
             save_json(out / "summary.json", record)
         with (out / "train.jsonl").open("a", encoding="utf8") as stream:
             stream.write(json.dumps(record) + "\n")
-        if save:
+        if save or (boundary and step % c.validate_every == 0):
             print(json.dumps(record), flush=True)
     return record
