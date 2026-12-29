@@ -6,7 +6,7 @@ import time
 import torch
 from torch import Tensor
 
-from data.tokenize import EOS
+from data.tokenize import EOS, PAD
 from minibasil.diffusion.duo import schedule
 from minibasil.inference.policy import Policy
 from minibasil.modeling.cost import layers, ops
@@ -134,5 +134,6 @@ def decode(
             generated += chunk
     sync(device)
     return generated, dict(
-        **asdict(stats), tokens=len(generated), seconds=time.perf_counter() - start
+        **asdict(stats), tokens=len(generated), pad_tokens=generated.count(PAD),
+        eos=EOS in generated, seconds=time.perf_counter() - start
     )

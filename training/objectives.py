@@ -2,6 +2,7 @@ import torch
 from torch import Tensor
 from torch.nn import functional as F
 
+from data.tokenize import PAD
 from minibasil.modeling.network import Transformer
 from minibasil.modeling.cost import ops
 from minibasil.diffusion.duo import EPS, block_mask, corrupt, duo, schedule
@@ -14,10 +15,15 @@ def objective(
     loops: int,
     rate: float,
     aux: float = 0.0,
+    *,
+    ignore_pad: bool = False,
 ) -> tuple[Tensor, int]:
     """Per-token losses and estimated work for this microbatch (excluding optimizer)."""
     m = model.cfg
     b, n = ids.shape
+    # The corruption region must still cover alignment slots: leaving them
+    # clean and giving them sigma=0 would reveal the true answer length.
+    scored = valid & ids.ne(PAD) if ignore_pad else valid
     train = model.training
     if not m.diffusion:
         result = model(ids[:, :-1], loops=loops, tail=n - 1, auxiliary=aux > 0)
@@ -26,7 +32,7 @@ def objective(
             ce = F.cross_entropy(
                 z.float().transpose(1, 2), ids[:, 1:], reduction="none"
             )
-            return F.pad(ce, (1, 0)) * valid
+            return F.pad(ce, (1, 0)) * scored
 
         cost = ops(m, n - 1, n - 1, loops, result.reads)
         extra = 0
@@ -63,7 +69,7 @@ def objective(
         result = model(pair, **kwargs, latent=latent, auxiliary=aux > 0)
 
         def score(z):
-            return duo(z, xt, ids, a, da, valid)
+            return duo(z, xt, ids, a, da, scored)
 
         cost = ops(m, 2 * n, n, loops, result.reads, feedback=latent is not None)
     loss = score(result.logits)
