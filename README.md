@@ -10,6 +10,8 @@ Can a block denoiser decide how many times to reuse its transformer core without
 
 **Single-digit diagnostic:** [Results and commands](docs/arithmetic.md). Five short, data-matched controls all scored 0/10 on unseen combinations, despite up to 31/35 correct on training pairs. A separate numerical regression readout reached 10/10 even on frozen random features. That is a positive control, not MiniBasil generation. No training on harder levels or further adaptive search was launched.
 
+**Numerical supervision:** [Paired 76,800-token experiment](docs/numerical.md). Two optimization seeds reduced scalar prediction error, but joint generation only solved 5+5 in each ten-pair test. Always answering 10 did just as well. The CE diagnostic uses an isolated prompt-only readout and leaves native decoding and DUO unchanged.
+
 ## Design
 
 | | Basil 1B | MiniBasil | Debug |
