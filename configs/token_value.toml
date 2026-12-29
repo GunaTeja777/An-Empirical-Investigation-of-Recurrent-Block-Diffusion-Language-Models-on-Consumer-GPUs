@@ -1,0 +1,11 @@
+# Two independent partitions, paired optimizers and a short aggregate screen.
+folds = [120, 355]
+seeds = [211, 431]
+batch = 5
+steps = 76
+lr = 0.0004
+calibration_batches = 10
+gradient_ratio = 0.25
+validity_weight = 0.05
+checkpoint = "455af2d2c9eacd16ca7b9b075c633a471c165710db3b820d76a07118451f2325"
+tokenizer = "349319003244a0f31e877345d7acb49db465ef6777ed1d1821411ea0838d83c8"
