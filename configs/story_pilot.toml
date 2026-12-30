@@ -1,0 +1,5 @@
+sampler = "stratified"
+milestones = [100000, 250000, 500000, 1000000]
+gradient_draws = 32
+overfit_steps = [75, 150, 225, 300]
+data_seed = 7731
