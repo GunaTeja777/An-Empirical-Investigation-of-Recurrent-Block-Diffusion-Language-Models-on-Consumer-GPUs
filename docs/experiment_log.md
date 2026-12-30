@@ -82,3 +82,9 @@ At the end, the shared panel had only 1–3 hits out of 64. Validation: 1/128 fo
 [Configuration, measurements, interpretation and reproduction](stories.md). Four matched 75-update fits used 115,200 aligned tokens total; initial parameter hashes matched within seeds. CE 24/24 and 22/24, DUO 0/24 twice (always 1). The archived seed-321 CE checkpoint was reproduced exactly. No change to the model or loss definitions.
 
 Trained three fresh, single-pass story controls on 1,024 independent 96-token windows. 294,912 input slots total; 110.5 seconds of synchronized training steps. Final native held-out losses AR 4.952, CE 3.769, DUO 6.380, not directly comparable. The 5,632-position replay showed very little gain from correct prefixes for diffusion: 0.0143 nat/token CE, 0.0002 DUO vs 0.3790 AR. CE mostly recovered retained tokens; DUO generated punctuation; AR still repeated phrases. No qualified model, adaptive tuning, reserved assessment scoring, or longer training. All 50 tests passed.
+
+## 2026-12-30 • TinyStories optimization and DUO pipeline audit
+
+[Full results and commands](story_sweep.md). Completed six 128-step fits, identical initial weights and per-step corruption counts. 589,824 input slots, 277.6 seconds of timed training. Both 0.0004 controls reproduced their previous weights. The audit matched pinned Basil's independent sampling, schedule, mask, weighted scalar, gradients and 16 greedy confidence passes across two saved models. Upstream stratifies block times by default; this sweep retained the earlier independent draws to isolate LR.
+
+Mean changed-token recovery by validation selected CE 0.0001 (6.55%) and DUO 0.0008 (6.78%; tie broken by full-noise NLL). The training-frequency mode scored 6.78%. Neither selected model beat the smoothed unigram's 6.082 nats/token from uniform starts. CE never clipped; DUO clipped four times across 384 updates. No longer training, reserved assessment or adaptive testing. All 55 tests passed.

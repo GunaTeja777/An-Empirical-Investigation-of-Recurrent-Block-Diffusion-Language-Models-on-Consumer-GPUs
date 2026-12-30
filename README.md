@@ -8,6 +8,8 @@ Can a block denoiser decide how many times to reuse its transformer core without
 
 [Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
 
+**[TinyStories LR sweep and DUO pipeline audit](docs/story_sweep.md).** Across five noise levels, always predicting a period recovered 6.78% of changed validation tokens. The best CE rate recovered 6.55%; all DUO rates tied the baseline. Both previous controls reproduced exactly. The 1M-token extension and adaptive comparison were not triggered.
+
 **[Paired CE vs DUO and TinyStories](docs/stories.md).** On eight memorized questions CE got 24/24 and 22/24 generations across two seeds; original DUO got 0/24 in both. After 98,304 TinyStories input tokens per model, CE recovered 85.9% of retained but only 3.0% of changed tokens under half corruption. DUO continued every sampled prompt with periods. AR used context but repeated phrases. Neither diffusion run qualified for adaptive testing.
 
 **Fixed-depth baseline:** [Denoising traces, memorization, LR sweep and learning curves](docs/baseline.md). The unchanged 15M model generated the correct answer on eight memorized questions across three decoding streams (24/24). After one pass over 4,096 diverse training questions, validation-selected AR, denoising CE and original DUO each solved only 1/256 new ID questions and none on either OOD panel. This is not yet a useful baseline for adaptive depth.
