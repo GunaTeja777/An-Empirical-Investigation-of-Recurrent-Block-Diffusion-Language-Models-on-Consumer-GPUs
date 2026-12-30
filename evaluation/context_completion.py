@@ -20,7 +20,8 @@ def make_pairs(tok):
     seen=set()
     for kind,domain in [("color",colors),("binding",places),("update",colors),("copy",animals)]:
         for i in range(32):
-            name,other=rng.sample(names,2)
+            name=names[(5*i)%len(names)]
+            other=names[(5*i+1+i//len(names))%len(names)]
             thing=items[i%len(items)]
             a,b=rng.sample(domain,2)
             pair=[]
@@ -35,7 +36,7 @@ def make_pairs(tok):
                     question=(f" {name} had a {first} {thing}. {name} painted it {second}. "
                                f"Now the color of the {thing} is")
                 else:
-                    question=f' {name} said the word "{first}". {other} repeated the same word. The word was'
+                    question=f" {name} said the word {first}. {other} repeated the same word. The word was"
                 word=second if kind=="update" or (kind=="binding" and i%2) else first
                 target=tok.encode(" "+word).ids
                 ids=tok.encode(filler+question).ids[-32:]
