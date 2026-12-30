@@ -81,6 +81,7 @@ class Train:
     flops: float = 0.0
     ignore_pad: bool = False
     checkpoint_tokens: int = 0
+    timestep_sampler: str = "independent"
 
 
 def config(path: str | Path) -> tuple[Model, Train]:

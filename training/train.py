@@ -95,6 +95,7 @@ def train(
         or c.fixed not in range(m.depth + 1)
         or not 0 <= c.self_cond <= 1
         or c.auxiliary < 0
+        or c.timestep_sampler not in ("independent", "stratified")
     ):
         raise ValueError("invalid training settings")
     if c.stage not in ("pretrain", "sft", "short") or (resume and init):
@@ -248,6 +249,7 @@ def train(
                     c.self_cond,
                     c.auxiliary,
                     ignore_pad=c.ignore_pad,
+                    timestep_sampler=c.timestep_sampler,
                 )
                 loss = losses.sum() / scored
             scaler.scale(loss).backward()
@@ -301,6 +303,7 @@ def train(
                         c.fixed or m.depth,
                         float(c.self_cond > 0),
                         ignore_pad=c.ignore_pad,
+                        timestep_sampler=c.timestep_sampler,
                     )
                     summed += float(losses.sum())
                     denom += sum(

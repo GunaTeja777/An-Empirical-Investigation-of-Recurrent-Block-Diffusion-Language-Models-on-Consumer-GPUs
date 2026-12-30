@@ -5,7 +5,7 @@ from torch.nn import functional as F
 from data.tokenize import PAD
 from minibasil.modeling.network import Transformer
 from minibasil.modeling.cost import ops
-from minibasil.diffusion.duo import EPS, block_mask, corrupt, duo, schedule
+from minibasil.diffusion.duo import block_mask, corrupt, duo, sample_block_times, schedule
 
 
 def objective(
@@ -18,6 +18,7 @@ def objective(
     *,
     ignore_pad: bool = False,
     denoising_loss: str = "duo",
+    timestep_sampler: str = "independent",
 ) -> tuple[Tensor, int]:
     """Per-token losses and estimated work for this microbatch (excluding optimizer)."""
     m = model.cfg
@@ -40,7 +41,7 @@ def objective(
         cost = ops(m, n - 1, n - 1, loops, result.reads)
         extra = 0
     else:
-        t = EPS + (1 - EPS) * torch.rand(b, n // m.block, device=ids.device)
+        t = sample_block_times(b, n // m.block, ids.device, timestep_sampler)
         a, da = schedule(t.repeat_interleave(m.block, 1))
         a = torch.where(valid, a, 1.0)
         xt = corrupt(ids, a, m.vocab)

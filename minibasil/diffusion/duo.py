@@ -6,6 +6,23 @@ from torch import Tensor
 EPS = 1e-3
 
 
+def sample_block_times(
+    rows: int, blocks: int, device: torch.device | str, sampler: str = "independent"
+) -> Tensor:
+    """One draw per row/block. Basil stratifies over this microbatch only."""
+    if sampler not in ("independent", "stratified") or min(rows, blocks) < 1:
+        raise ValueError(
+            "expected positive dimensions and independent or stratified sampling"
+        )
+    u = torch.rand((rows, blocks), device=device)
+    if sampler == "stratified":
+        n = u.numel()
+        strata = torch.arange(n, device=device, dtype=u.dtype)
+        draws = (u.flatten() + strata) / n
+        u = draws[torch.randperm(n, device=device)].view(rows, blocks)
+    return (1 - EPS) * u + EPS
+
+
 def schedule(t: Tensor) -> tuple[Tensor, Tensor]:
     return EPS + (1 - EPS) * (1 - t), torch.full_like(t, EPS - 1)
 
