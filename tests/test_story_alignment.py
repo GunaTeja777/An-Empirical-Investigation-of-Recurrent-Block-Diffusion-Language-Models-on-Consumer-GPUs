@@ -126,3 +126,28 @@ def test_completed_arms_match():
         assert a["targets"] > b["targets"] == c["targets"]
         assert b["proposal_hash"] == c["proposal_hash"]
     assert spec["offsets"] == list(OFFSETS)
+
+
+def test_depth_cost_includes_failed_probe(model):
+    from experiments.story_alignment_depth import contrast, summarize
+    from minibasil.inference.decode import decode
+    from minibasil.inference.policy import Policy
+
+    def run(policy):
+        seed_all(29)
+        answer, cost = decode(model, list(range(10, 26)), 8, 4, policy=policy, commit=2)
+        return answer, cost
+
+    fixed, baseline = run(None)
+    output, probed = run(Policy("probability", 1.0, (1,)))
+    assert fixed == output
+    assert probed["checks"] == probed["passes"] == 4
+    assert probed["layers"] == baseline["layers"] + 3 * 4
+    assert probed["flops"] == baseline["flops"] + probed["probe_flops"]
+    assert probed["probe_flops"] > 0
+    _, early = run(Policy("probability", 0.0, (1,)))
+    rows = [dict(seed=i, metrics=dict(accuracy=0), cost=early) for i in range(3)]
+    assert summarize(rows)["avg_loops"] == 1
+    assert contrast(rows, rows)["accuracy"]["interval"] == [0, 0]
+    with pytest.raises(ValueError):
+        contrast(rows, rows[::-1])
