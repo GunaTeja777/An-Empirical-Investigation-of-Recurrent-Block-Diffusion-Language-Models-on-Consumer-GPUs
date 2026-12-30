@@ -10,6 +10,8 @@ Can a block denoiser decide how many times to reuse its transformer core without
 
 **Fixed-depth baseline:** [Denoising traces, memorization, LR sweep and learning curves](docs/baseline.md). The unchanged 15M model generated the correct answer on eight memorized questions across three decoding streams (24/24). After one pass over 4,096 diverse training questions, validation-selected AR, denoising CE and original DUO each solved only 1/256 new ID questions and none on either OOD panel. This is not yet a useful baseline for adaptive depth.
 
+**[Repetition versus diversity](docs/baseline.md#7-repetition-versus-diversity):** Matching target tokens and update counts, using 512 rather than 64 no-carry questions did not improve validation exact match in either seed. Fixed-four DUO got at most 3/64 on the common training panel. Longer training and adaptive testing remain on hold.
+
 **Single-digit diagnostic:** [Results and commands](docs/arithmetic.md). Five short, data-matched controls all scored 0/10 on unseen combinations, despite up to 31/35 correct on training pairs. A separate numerical regression readout reached 10/10 even on frozen random features. That is a positive control, not MiniBasil generation.
 
 **Numerical supervision:** [Paired 76,800-token experiment](docs/numerical.md). Two optimization seeds reduced scalar prediction error, but joint generation only solved 5+5 in each ten-pair test. Always answering 10 did just as well. The CE diagnostic uses an isolated prompt-only readout and leaves native decoding and DUO unchanged.

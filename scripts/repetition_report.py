@@ -41,6 +41,7 @@ def report(root: Path):
     seeds = protocol["seeds"]
     fits = read(root / "summary.json")
     total_seconds = 0.0
+    total_tokens = 0
     hits = {}
     for seed in seeds:
         order = read(root / f"schedule-{seed}.json")
@@ -60,13 +61,16 @@ def report(root: Path):
             ):
                 raise ValueError("unexpected protocol")
             total_seconds += row["seconds"]
+            total_tokens += row["tokens"]
             for split, panel_rows, metric in (
                 ("train", shared, "shared"),
                 ("validation", val, "validation"),
             ):
                 scores = row[split]
                 expected = metrics(scores, panel_rows)
-                if json.loads(json.dumps(expected)) != last[metric]:
+                # JSON stores Counter.most_common tuples as arrays.
+                expected["common"] = [list(pair) for pair in expected["common"]]
+                if expected != last[metric]:
                     raise ValueError("metric mismatch")
                 hits[split, seed, size] = [r["correct"] for r in scores["rows"]]
     differences = {}
@@ -80,7 +84,7 @@ def report(root: Path):
     # Ties use the numerically smallest sum, never a validation-selected constant.
     constant = min(counts, key=lambda a: (-counts[a], int(a)))
     return dict(
-        aligned_tokens=98304 * len(hits) // 2,
+        aligned_tokens=total_tokens,
         seconds=total_seconds,
         train_sums=len(counts),
         validation_sums=len({r["answer"] for r in val}),

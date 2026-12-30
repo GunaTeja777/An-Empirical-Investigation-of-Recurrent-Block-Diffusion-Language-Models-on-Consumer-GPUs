@@ -2,6 +2,7 @@ from collections import Counter
 
 from data.graded import carry
 from experiments.repetition import build, schedule
+from scripts.repetition_report import paired_interval
 
 
 def test_same_targets_and_exposures():
@@ -21,3 +22,11 @@ def test_same_targets_and_exposures():
         assert set(Counter(order).values()) == {8}
         assert set(Counter(i for i, _ in order).values()) == {64}
         assert all(groups[i][j]["answer"] == groups[i][0]["answer"] for i, j in order)
+
+
+def test_paired_interval():
+    result = paired_interval([0.5, 0.5, 0.5])
+    assert result == {"delta": 0.5, "bootstrap95": [0.5, 0.5]}
+    result = paired_interval([-0.5, 0.0, 0.5])
+    assert result["delta"] == 0
+    assert result["bootstrap95"] == [-0.5, 0.5]

@@ -109,7 +109,7 @@ As a post-hoc check, rotate the reference answers within each of the eight grade
 
 **Do not scale yet.** Keep AR 0.0004 as the provisional causal control and original DUO 0.0008 as the provisional fixed-four comparator under the predeclared rule. Neither is a reliable generalization baseline. Keep CE 0.0004 as a useful optimization check, given the eight-question result. The comparison does not justify an architecture change, another loss, or tuning adaptive thresholds.
 
-The next most informative test would hold updates fixed and vary repetition on just no-carry two-digit addition, not extend the mixed run: e.g. 64 versus 512 distinct training problems, 128 updates × 32 rows each (64 versus eight exposures), identical validation questions disjoint from both, and repeated training seeds. Measure seen and validation EM and compare with rotated labels. This would distinguish failure to fit a single grade from fitting without transfer; freeze a new test panel before any confirmatory evaluation. **Not launched.**
+The proposed short no-carry check has now [completed](#7-repetition-versus-diversity). It varied repetition at fixed budget rather than extending the mixed run. Freeze a new test panel before any confirmatory evaluation.
 
 | Selected fit | Aligned tokens/s | Peak allocated MiB | Estimated minutes per 1M aligned tokens |
 |:---|---:|---:|---:|
@@ -132,3 +132,54 @@ python -m scripts.baseline_report --root runs/baseline-replica
 ```
 
 Use a fresh destination for a new experiment. For the recorded results, omit `--root` from the last two commands only. The report checks dataset digests, row pairing, budget accounting, aggregate metrics and validation selection. Under `runs/baseline/`: `corruption/post_commit.json` contains all trajectories; `memorize/` contains the small fit and checks; `graded/` contains generated splits and hashes; `sweep/<family>-<rate>/` contains curves, `step64.pt` and winners' `step128.pt` plus held-out predictions. `summary.json` and `curves.svg` are derived results. The earlier experiment directories are read only.
+
+## 7. Repetition versus diversity
+
+**Development check, 2026-12-30.** Does the model fail because it sees each question only once? With DUO at the same 128-update cap, repeating 64 questions 64 times each still produced at most **3/64** exact answers on those very questions. Neither exposure count established a trainable arithmetic baseline under these settings. This differs from the eight-question CE success in objective, difficulty, initialization, learning rate, batch size and exposure count; it cannot isolate an effect of DUO versus CE.
+
+### Controls
+
+The [paired experiment](../experiments/repetition.py) used the previous validation selection, not a new sweep. All four fresh fixed-four MiniBasil fits used 14,896,768 parameters, original DUO at 0.0008, the same optimizer, clipping, tokenizer, BF16 and decoder as the graded screen. Two initialization and order seeds (42, 43), with the same per-step corruption and evaluation streams across fits. No test-set scoring.
+
+Of 1,000 unordered no-carry two-digit addition pairs, 786 remained after excluding earlier pilot, graded and no-carry curriculum validation/test/OOD IDs, including swaps. Group by sum, shuffle reproducibly (seed 1230), then take 64 groups of eight distinct problems each. Within a group the entire reply block is identical. The 64-example condition uses the first problem in each group instead of all eight. The two schedules therefore match **all 4,096 target blocks in order** within each seed. Every 16 updates cover all 512 slots. An evaluation panel of 64 seen questions is common to both conditions; the 512 arm's reported seen EM is not over all 512 questions.
+
+Both train on the same 42 sums. The 128 validation problems are unseen pairs with 37 of those sums; this measures interpolation only. Grouping excludes rare sums and favors high digits, so this is not a representative no-carry benchmark. No previous model weights were reused. All validation references have exactly two digits. An always-88 predictor (smallest of five tied training modes) gets 1/128.
+
+### Learning curves and generation
+
+Entries are **shared training hits / validation hits** out of 64 / 128. Each fit used 98,304 aligned tokens at its last point. No checkpoint chosen by these results.
+
+| Seed | Unique | 12,288 | 24,576 | 49,152 | 98,304 | Final val loss | Val digit / rotated | Most common validation output |
+|---:|---:|:---|:---|:---|:---|---:|:---|:---|
+| 42 | 64 | 0 / 0 | 0 / 0 | 3 / 1 | 1 / 1 | 1.024 | 14.0 / 13.5% | 999 (26/128) |
+| 42 | 512 | 0 / 0 | 0 / 0 | 3 / 4 | 3 / 1 | 1.025 | 17.5 / 17.5% | 88 (127/128) |
+| 43 | 64 | 0 / 0 | 0 / 0 | 0 / 0 | 3 / 4 | 1.029 | 18.0 / 17.8% | 99 (127/128) |
+| 43 | 512 | 0 / 0 | 0 / 0 | 0 / 0 | 3 / 4 | 1.020 | 16.8 / 17.9% | 99 (119/128) |
+
+The 512-minus-64 validation EM difference was **0.00 pp** (paired question bootstrap 95% interval −1.17 to +1.17 pp). Shared training difference +1.56 pp (−2.34 to +5.47). The [analysis](../scripts/repetition_report.py) averages the two paired seed differences within each question and then resamples questions 10,000 times. Intervals are conditional on these two seeds, this split and coverage of sums; they do not establish equivalence. Seed 42 got different individual questions right. Seed 43 got the same four sums of 99 right in both conditions. Correctly paired digit scores remain close to rotating the labels by all 127 nonzero offsets.
+
+### Known corruption versus generation
+
+Read-only, post-hoc [single-pass probes](../evaluation/arithmetic.py) on the same validation questions. At time 0.5 the model saw a mixture of retained and corrupted tokens; count digit positions by whether they actually changed. At time 1 the whole reply is sampled independently and uniformly as in the first generation pass. Neither probe has a previous latent. Rotate prompts within each batch of 32 while holding noise fixed to test how often the two digit argmaxes depend on the operands. Gold positions are used for scoring only. These raw slot counts are different from string-level digit accuracy above, which penalizes length errors.
+
+| Seed / unique | Retained hits /157 | Changed hits /99 | Uniform hits /256 | Shuffled prompt hits /256 | Argmax slots changed /256 | First → final EM hits /128 | Two-digit final outputs /128 |
+|:---|---:|---:|---:|---:|---:|:---|---:|
+| 42 / 64 | 23 | 18 | 46 | 49 | 44 | 3 → 1 | 47 |
+| 42 / 512 | 22 | 23 | 45 | 45 | 0 | 1 → 1 | 127 |
+| 43 / 64 | 22 | 24 | 46 | 46 | 0 | 4 → 4 | 127 |
+| 43 / 512 | 23 | 23 | 47 | 46 | 3 | 4 → 4 | 128 |
+
+There is no strong retained-digit copying signal in this draw. For two fits **not one digit argmax changed** under the prompt rotation. Seed 42 / 64 was more sensitive but did no better with the right prompts, and 80/128 final answers had three digits. For example, `27+52` (79) produced `999`, `88`, `99` and `99` respectively. This is not simply a late decoding failure: most first-pass predictions already resemble frequent answers. In the new distribution it is 8 and 9, not the earlier 1, that dominate.
+
+**Cost and next decision.** Four short fits used 393,216 aligned tokens and 141.6 seconds of timed training (2,302–3,099 tokens/s; peak process allocation 987–1,337 MiB). The original estimate was 154 seconds, excluding evaluation and I/O. At this speed one million aligned slots would take about 5.4–7.2 minutes per fit, not a recommendation to run it. No longer or adaptive run was launched. Before increasing the budget, isolate the training objective on identical small fixed questions: compare standard CE and DUO from identical initial weights at a common LR and exposure count. A useful fixed-depth baseline requires genuine held-out performance beyond frequency controls, not just improvement in loss.
+
+### Reproduce
+
+The [protocol](research_plan.md) and original split files under `runs/pilot-1m/data`, `runs/arithmetic/data/no_carry` and `runs/baseline/graded` are required, as are the original tokenizer and validation selection. For the existing outputs, omit `--root` from only the last two commands. The default output is `runs/repetition/`, with a final `step128.pt` per fit, exact schedules, panels, learning curves, `summary.json`, `noise.json` and `paired.json`.
+
+```powershell
+$env:CUBLAS_WORKSPACE_CONFIG=":4096:8"
+python -m experiments.repetition --root runs/repetition-replica
+python -m experiments.repetition --root runs/repetition-replica --inspect
+python -m scripts.repetition_report --root runs/repetition-replica
+```
