@@ -23,8 +23,10 @@ SOURCE = Path("runs/story-pilot")
 DATA = Path("runs/stories/data")
 
 
-def score_panel(model, ids, archived):
-    all_frames = {key: [] for key in ARMS}
+def score_panel(model, ids, archived, *, keys=tuple(ARMS), observe=None):
+    if not keys or keys[0] != "reference":
+        raise ValueError("reference must be evaluated first")
+    all_frames = {key: [] for key in keys}
     probes = []
     gold = []
     for start in range(8, 96, 8):
@@ -32,7 +34,8 @@ def score_panel(model, ids, archived):
         gold.append(target.cpu())
         seed_all(674 + start)
         x = torch.cat([ids[:, :start], torch.randint_like(target, 4096)], 1)
-        for key, arm in ARMS.items():
+        for key in keys:
+            arm = ARMS[key]
             seed_all(45000 + start)
             frames, _ = trace(model, x, target, arm, 9000 + start)
             if key == "reference":
@@ -48,9 +51,14 @@ def score_panel(model, ids, archived):
         pooled = [pool(list(part)) for part in zip(*rows, strict=True)]
         if key == "reference":
             reference = pooled
-            for old, f in zip(archived, reference, strict=True):
-                if int(f["proposal"].sum()) != old["hits"]:
-                    raise ValueError("reference no longer reproduces archived pilot")
+            if archived is not None:
+                for old, f in zip(archived, reference, strict=True):
+                    if int(f["proposal"].sum()) != old["hits"]:
+                        raise ValueError(
+                            "reference no longer reproduces archived pilot"
+                        )
+        if observe is not None:
+            observe(key, pooled, probes if key == "reference" else None)
         result[key] = trajectory(pooled, target, reference[-1]["proposal"])
     interventions_by_pass = [
         {name: pool([row[name] for row in rows]) for name in rows[0]}
@@ -101,12 +109,12 @@ def generate(model, prompt, key, i):
     )
 
 
-def benchmark(model, tok, rows, support):
-    samples = {k: [] for k in ARMS}
+def benchmark(model, tok, rows, support, *, keys=tuple(ARMS)):
+    samples = {k: [] for k in keys}
     rng = random.Random(904)
     for i, row in enumerate(rows):
         prompt = row["ids"][:32]
-        order = list(ARMS)
+        order = list(keys)
         rng.shuffle(order)
         for key in order:
             torch.cuda.reset_peak_memory_stats()
