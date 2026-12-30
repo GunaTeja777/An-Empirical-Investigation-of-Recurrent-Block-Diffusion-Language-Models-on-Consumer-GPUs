@@ -1,8 +1,10 @@
 """Aggregate training and paired decoding metrics and plot the native/one-pass gap."""
 
+from collections import Counter
 from pathlib import Path
 import argparse
 import json
+import re
 
 import matplotlib
 
@@ -17,6 +19,21 @@ from minibasil.runtime import save_json
 
 def read(path: Path):
     return json.loads(path.read_text(encoding="utf8"))
+
+
+def coverage(panel: dict) -> dict:
+    """Count a word or phrase only once per prompt, independent of within-text repetition."""
+    words = Counter()
+    triples = Counter()
+    for row in panel["rows"]:
+        text = re.findall("[a-z]+", row["text"].lower())
+        words.update(sorted(set(text)))
+        triples.update(
+            sorted({" ".join(text[i : i + 3]) for i in range(len(text) - 2)})
+        )
+    return dict(
+        prompts=len(panel["rows"]), words=dict(words), triples=triples.most_common(10)
+    )
 
 
 def summarize(root: Path) -> dict:
@@ -48,6 +65,7 @@ def summarize(root: Path) -> dict:
                     ms=gen["mean_ms"],
                     flops=gen["flops"],
                     quality=q,
+                    coverage=coverage(dec["continuations"][key]),
                 )
             interventions = dec["diagnostic_only"]
             item = dict(
@@ -67,6 +85,7 @@ def summarize(root: Path) -> dict:
                 },
                 vs_1m=dec.get("vs_1m"),
                 reference_quality=dec["continuations"]["gold"]["mean"],
+                reference_coverage=coverage(dec["continuations"]["gold"]),
             )
             if previous is not None:
                 item["interval_seconds"] = fit["seconds"] - previous["seconds"]
