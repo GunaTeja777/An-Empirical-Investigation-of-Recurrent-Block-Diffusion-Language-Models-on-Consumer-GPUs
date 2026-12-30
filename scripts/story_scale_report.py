@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from experiments.story_alignment_depth import run as depth_run
+from experiments.story_progress import compare
 from experiments.story_scale import (
     ARMS,
     BASE,
@@ -26,6 +27,7 @@ from experiments.story_scale import (
 )
 from minibasil.runtime import digest, save_json
 from scripts.baseline_report import read
+from scripts.story_pilot_report import paired
 
 
 def frontier(points):
@@ -143,6 +145,20 @@ def audit(root, history):
                 criteria=screen(row),
             )
     random.Random(7638).shuffle(responses)
+    for token, arms in history.items():
+        confirmation = {}
+        for arm in ARMS:
+            draw = read(root / arm / f"confirmation-{token}.json")
+            if (
+                draw["checkpoint"] != arms[arm]["checkpoint"]
+                or draw["offset"] != 300000
+            ):
+                raise ValueError("wrong confirmation panel")
+            confirmation[arm] = draw["stats"]
+        table[token]["generated"]["vs_original"] = dict(
+            recovery=paired(arms["generated"]["levels"], arms["original"]["levels"]),
+            confirmation=compare(confirmation["generated"], confirmation["original"]),
+        )
     save_json(root / "review.json", [s for s, k in responses])
     save_json(root / "key.json", [k for s, k in responses])
     save_json(root / "audit.json", table)
