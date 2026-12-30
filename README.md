@@ -4,7 +4,9 @@
 
 Can a block denoiser decide how many times to reuse its transformer core without sacrificing mathematical accuracy? MiniBasil is a from-scratch, instrumented reduction of [Basil 1B](https://arxiv.org/abs/2612.37545v1). Fixed and adaptive inference use **one checkpoint**, not separately trained classifiers. The experiment charges every intermediate prediction for the coda, output head and stopping rule it actually ran.
 
-**1M-token pilot complete on the RTX 3050 Laptop GPU.** The model stopped returning padding but scored **0/45** on held-out arithmetic and reasoning questions at every depth. The validation-selected policy exited after one loop on every pass. It used 49.7% less estimated work and 11.7% less measured time than fixed-four, but established neither adaptive behavior nor preserved reasoning accuracy. [Pilot report: diagnosis, ten milestones, five inference modes and limitations](docs/pilot_results.md). No larger study has run.
+**[CE training–inference alignment at 2M](docs/story_alignment.md).** Three matched 500K continuations from 1.5M. Generated commitments improved final validation token accuracy (8.17% vs 7.40% original CE) but increased repetition and failed paired fact retrieval. Adaptive inference used 22.6% fewer estimated FLOPs than fixed four on a small development panel, but fixed two was cheaper and faster. No reliable story generation or adaptive reasoning result yet.
+
+**1M-token arithmetic pilot on the RTX 3050 Laptop GPU.** The model stopped returning padding but scored **0/45** on held-out arithmetic and reasoning questions at every depth. The validation-selected policy exited after one loop on every pass. It used 49.7% less estimated work and 11.7% less measured time than fixed-four, but established neither adaptive behavior nor preserved reasoning accuracy. [Pilot report: diagnosis, ten milestones, five inference modes and limitations](docs/pilot_results.md).
 
 [Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
 

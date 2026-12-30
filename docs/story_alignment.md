@@ -79,3 +79,42 @@ On aligned batches alone 129/163 observed and 112/163 generated updates clipped,
 The generated branch improved final agreement across all draws, so I checked whether [native adaptive decoding](../experiments/story_alignment_depth.py) could preserve that limited signal cheaply. This is **not** a final adaptive benchmark. The [calibration](../runs/story-alignment/exit-calibration.json) uses 48 separate validation windows, never the 64 scoring stories. Set the confidence threshold to the lower tertile (0.116025) of 192 fixed-one mean top-1 probabilities over still-open positions. This targets a useful range of exit rates, not an accuracy-optimized threshold. At each pass read the complete coda at loop one; if below threshold, run through loop four and pay for a second coda and head. A shallow exit executes six layers; a failed exit executes fifteen, versus twelve at fixed four.
 
 [Batch-one results](../runs/story-alignment/depth.json) use the first 24 scoring prompts × three seeds, randomizing configuration order within each pair. Same 32-token prefix and uniform starts, two writes per pass, up to 24 new tokens, greedy EOS termination. Accuracy and predictive NLL cover **only the first eight tokens**; repetition, latency and compute cover the full free continuation. These figures are not the 704-block scores above. Native synchronized latency includes all stopping checks, confidence selection, feedback, host transfers and a common lightweight observer; scoring is outside the timer. Paired intervals resample 24 stories, not 72 independent prompts.
+
+| Depth | Avg loops/pass | Layers total | GFLOPs/prompt | ms/prompt | Tokens/s | First-block accuracy | NLL | Repeat-3 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Fixed 1 | 1 | 5,184 | 14.11 | 449 | 53.4 | 5.73% | 6.614 | 2.21% |
+| Fixed 2 | 2 | 6,912 | 18.82 | 557 | 43.0 | 7.81% | 6.625 | 1.34% |
+| Fixed 3 | 3 | 8,640 | 23.52 | 658 | 36.5 | 8.33% | 6.510 | 1.96% |
+| Fixed 4 | 4 | 10,368 | 28.22 | 774 | 31.0 | 7.81% | 6.516 | 1.89% |
+| Adaptive 1 or 4 | 2.12 | 8,040 | 21.86 | 634 | 37.6 | 7.47% | 6.551 | 2.02% |
+
+Adaptive exited at one on 540/860 passes. It paid for 860 checks, 1,180 coda/head reads and 188.88 extra GFLOPs of probe work in 1.574 TFLOPs total. Compared with fixed four: 22.5% fewer executed layers, 22.6% fewer estimated FLOPs, 18.1% lower latency (−140 ms [−184, −100]); slightly earlier EOS accounts for part of this (1,714 vs 1,728 tokens). Per output token: 21.9% lower estimated work and 17.4% less time. This excludes offline threshold fitting, which used 192 additional one-loop calibration passes.
+
+First-block accuracy difference vs fixed four: −0.35 pp [−1.91, +1.04]; NLL +0.034 [−0.080, +0.156]. The nominal computation and accuracy point targets look favorable, but this is neither meaningful mathematical performance nor a demonstration of preserved story quality. **Fixed two was cheaper, faster and had a higher accuracy point estimate than adaptive**, though its NLL was worse. Fixed three had the highest token accuracy. No evidence here that routing by confidence is preferable to choosing a fixed depth. The intentionally small development comparison does not establish equivalence or a speed guarantee.
+
+## Research decision
+
+- [Math pilot](pilot_results.md), [curriculum](arithmetic.md), [regression](numerical.md) and [token-value](token_value.md): padding collapse was resolved, but the mixed pilot scored 0/45. Frequency preference and poor transfer persisted; better numerical scores did not become reliable native answers.
+- [Fixed data, LR and diversity](baseline.md) and [matched objectives](stories.md): small memorization was possible. AR, CE and DUO each solved only 1/256 in-distribution arithmetic questions after the diverse short comparison, and none on the harder panels. AR on stories showed some context use but repetition.
+- [Audit](story_sweep.md) and [pilot](story_pilot.md): no blocking DUO parity defect was identified. Stratification lowered a gradient-variance estimate without short-run recovery gains. Both models eventually beat the frequency baseline on changed tokens. [1.5M continuation](story_continuation.md) improved recovery more clearly than free decoding.
+- [Decoding](story_decoding.md) and [conditioning](story_noise.md): early errors propagate, changing order did not fix them, and full-noise conditioning traded some context and diversity for token agreement. The present intervention reduces but does not remove propagation. A better second pass is not a coherent story.
+
+**Recommended ceiling, not launched:** one paired scaling experiment, no new objective or architecture. Continue original and generated CE from their own 2M snapshots to at most 5M cumulative each, on the same new deduplicated training stream. Keep the frozen 1.5M proposal source, 1-in-4 schedule, optimizer state and reference decoder. This is at most 6M additional input slots combined. At measured 2,537 and 3,097 slots/s, allow about 20 + 16 = 36 minutes of training, excluding data preparation, evaluation and checkpoint I/O. The existing cached prefix is not assumed sufficient; extend the pinned train source and recheck overlap first.
+
+Evaluate at 3M, 4M and 5M with the same paired seeds and an independent development bank for confirmation. Stop at 4M if neither branch improves both native final accuracy and selection NLL over 3M, or if both still fail every paired fact and show no improvement in masked coherence review. Hard stop at 5M regardless. Require context-sensitive completions beyond the constant baseline and credible free text before any confirmatory depth experiment. Include fixed two and three, not just fixed four, and repeat training seeds before generalizing. No other runs authorized here.
+
+## Reproduction
+
+From the repository root in the isolated environment with [prior local artifacts](story_noise.md#reproduction) available. Choose a fresh output root. The first command trains; the others operate only on saved weights or results.
+
+```powershell
+$env:CUBLAS_WORKSPACE_CONFIG=":4096:8"
+$run="runs/story-alignment-replica"
+python -m experiments.story_alignment --root $run
+python -m experiments.story_alignment_eval --root $run
+python -m scripts.story_alignment_report --root $run
+python -m experiments.story_alignment_depth --root $run
+python -m pytest -p no:cacheprovider -q
+```
+
+The last inference command is the conditional depth diagnostic for the observed gain. [Original](../runs/story-alignment/original/), [observed](../runs/story-alignment/observed/), and [generated](../runs/story-alignment/generated/) folders hold separate optimizer checkpoints, update logs, samples and draw-level outcomes. The [protocol](../runs/story-alignment/protocol.json) records hashes, data IDs, seeds and hardware. The [report script](../scripts/story_alignment_report.py) rebuilds the figure, compute totals and masked review order, not qualitative judgments. All large outputs remain local and Git-ignored.

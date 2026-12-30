@@ -123,3 +123,7 @@ Use only 1.5M checkpoints. Retain the original 64 TinyStories validation rows fo
 ### CE alignment protocol, before scoring
 
 Branch the 1.5M CE checkpoint three ways for 500K fresh input slots each. Score the parent and +250K/+500K snapshots. Compare original CE with every fourth update replaced by a second-pass task: two observed or two frozen-model words selected blind to current labels, six open targets. Use matched four-loop native two-write decoding, 64 stories and 128 counterfactual pairs, three matched RNG offsets (0/100000/200000). Average draws within story before paired bootstrap. Primary endpoint: final decoded accuracy vs original at +500K. Compare predicted vs observed to isolate commitment contents. Inspect first-to-final gap, previous-write repair, selection NLL/ECE, context, free text and repetition. Treat better token agreement without contextual or coherence gains as insufficient for deployment; if agreement improves, check fixed and adaptive costs diagnostically, with no success claim on weak text. No automatic extension.
+
+### Decision after the CE alignment diagnostic
+
+[Results](story_alignment.md): generated exposure improved second-pass recovery and reduced propagation, but did not establish coherent continuation. The exploratory adaptive policy saved work vs four loops, not vs fixed two. Keep assessment sealed. Proposed only: compare original and generated continuations at 3M/4M/5M with the same data and seeds, stop for plateau or persistent contextual failure at 4M, and cap at 5M. No new architecture or objective.
