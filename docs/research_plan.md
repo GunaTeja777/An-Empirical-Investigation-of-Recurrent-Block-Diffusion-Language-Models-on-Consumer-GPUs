@@ -127,3 +127,9 @@ Branch the 1.5M CE checkpoint three ways for 500K fresh input slots each. Score 
 ### Decision after the CE alignment diagnostic
 
 [Results](story_alignment.md): generated exposure improved second-pass recovery and reduced propagation, but did not establish coherent continuation. The exploratory adaptive policy saved work vs four loops, not vs fixed two. Keep assessment sealed. Proposed only: compare original and generated continuations at 3M/4M/5M with the same data and seeds, stop for plateau or persistent contextual failure at 4M, and cap at 5M. No new architecture or objective.
+
+### Bounded CE scaling — thresholds recorded before training
+
+Continue both 2M checkpoints with restored AdamW on identical new windows. Evaluate at 3M, 4M and conditionally 5M. At 4M stop both if neither branch gains at least 1 pp in paired both-correct accuracy or 2 pp in two-choice preference, AND neither improves native final accuracy by at least 0.5 pp or reduces selection NLL by at least 0.05 nats from 3M. Use the original 64 stories, 128 sentence pairs and three decoding streams; confirm on a separate validation bank. Recovery alone does not override a stop. Absolute cap 5M. This conjunctive rule implements the new instruction rather than the earlier proposed disjunctive gate.
+
+Require, for confirmatory depth testing, at least 10% native accuracy on both story panels, 10% free fact accuracy, 5% both-correct pairs, 55% two-choice, at most 5% repeat-3 and at least 6/12 coherent continuations (two connected grammatical clauses relevant to the prompt; shuffled first four prompts × three draws). Otherwise show only explicitly exploratory Pareto evidence. Charge all coda/head reads, probes and stopping checks; require non-dominance vs every fixed depth and a quality-matched benefit vs the cheapest competitive fixed depth, not just vs four.

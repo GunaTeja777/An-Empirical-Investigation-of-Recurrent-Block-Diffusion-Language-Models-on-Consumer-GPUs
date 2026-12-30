@@ -29,7 +29,7 @@ def grams(ids, width):
     return {raw[j : j + 2 * width] for j in range(0, len(raw) - 2 * width + 1, 2)}
 
 
-def fresh(tok, panels, old, raw):
+def fresh(tok, panels, old, raw, *, candidates_count=8500, sizes=None, seed=SEED):
     """No earlier documents, tokenizer training documents or reused long spans."""
     held = [r for key in ("validation", "test", "calibration") for r in panels[key]]
     used = old + panels["train"] + held
@@ -41,10 +41,11 @@ def fresh(tok, panels, old, raw):
         seen.add(hashlib.sha256(normalized.encode()).hexdigest())
     reserved = {g for r in held for g in grams(r["ids"], 16)}
     prior = {g for r in used for g in grams(r["ids"], 32)}
-    candidates = documents(raw, seen, 8500)
-    rng = random.Random(SEED)
+    candidates = documents(raw, seen, candidates_count)
+    rng = random.Random(seed)
     rng.shuffle(candidates)
-    sizes = [n for _ in TARGETS for group in plan(WIDTH, 250000) for n in group]
+    if sizes is None:
+        sizes = [n for _ in TARGETS for group in plan(WIDTH, 250000) for n in group]
     extra = []
     for key, text in candidates:
         ids = [BOS, *tok.encode(text).ids, EOS]

@@ -36,7 +36,7 @@ def grid(k: int) -> dict[str, tuple[float, ...]]:
     return candidates
 
 
-def inputs():
+def inputs(*, exclude=(), size=48, seed=90813):
     tok, panels = load(DATA, ("train", "validation", "calibration", "test"))
     manifest = read(DATA / "manifest.json")
     if digest(DATA / "valid.part") != manifest["sha256"]["valid.part"]:
@@ -54,12 +54,13 @@ def inputs():
         + read(SOURCE / "data/extra.json")
         + read(CONTINUE / "data/windows.json")
     )
+    used.extend(exclude)
     seen = {r["id"] for r in used}
     documents((DATA / "train.part").read_bytes(), tokenizer_ids := set(), 1600)
     seen.update(tokenizer_ids)
     spans = {g for r in used for g in grams(r["ids"], 16)}
     choices = documents((DATA / "valid.part").read_bytes(), seen, 400)
-    rng = random.Random(90813)
+    rng = random.Random(seed)
     rng.shuffle(choices)
     tuning = []
     for key, text in choices:
@@ -73,7 +74,7 @@ def inputs():
             continue
         spans.update(matches)
         tuning.append(dict(id=key, ids=window, start=start))
-        if len(tuning) == 48:
+        if len(tuning) == size:
             return tok, panels, tuning
     raise ValueError("not enough unseen validation windows")
 
