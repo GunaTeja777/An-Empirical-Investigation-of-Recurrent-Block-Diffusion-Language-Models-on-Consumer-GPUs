@@ -58,3 +58,54 @@ Same 64 validation stories × 11 block starts = 704 blocks / 5,632 positions. Av
 Train loss is target-weighted over the last interval (only three updates from 98,304 to 100K). Validation is the fixed sampled objective, not uniform NLL. CE and DUO loss scales are **not** comparable. Peak PyTorch allocation covers each training interval, not device-wide utilization. Cumulative throughput excludes evaluation and checkpoint I/O. Windows 11, Python 3.12.10, PyTorch 2.9.1+cu128, RTX 3050 Laptop 4,096 MiB. Timed steps: 323.30 s CE + 325.49 s DUO, 0.180 GPU-hours combined. Finite pre-clip norms throughout; 62/1,305 CE and 9/1,305 DUO updates clipped. DUO had an isolated norm of 128.15 at step 75 (median 1.64); no sustained explosion. Neither arm triggered the two-interval plateau stop.
 
 At 1M the paired advantage over the mode was **+7.75 pp** [6.33, 9.28] for CE and **+3.71 pp** [2.80, 4.63] for DUO. CE minus DUO was +4.04 pp [2.71, 5.41]. The uniform mode scored 6.50%. Smoothed unigram NLL was 6.082 frozen at 98,304 and 6.021 when refit on all training targets. Both models beat both marginal baselines in NLL, although DUO barely beat the uniform top-1 mode. For reference only, [earlier AR](stories.md) scored 19.46% teacher-forced top-1 at 98,304 slots; it sees true preceding tokens inside each block and is not an exposure-matched 1M competitor.
+
+## What happened between prediction and generation?
+
+[Fixed-depth block replay](../scripts/story_block_replay.py) starts each of the 704 blocks from the same uniform tokens and recurrent seeds used for the first-pass probe. It vectorizes the stock one-block decoder: propose an answer for each open token, commit the two most confident, carry the latent, never revise committed tokens. No target enters decoding. Report the entire proposal after each forward (previous commits plus current predictions); the fourth column of predictions is the fully committed result. Positions after early EOS count as misses. First-pass raw hit counts matched the saved uniform probes at all eight checkpoints. A batch-one test compares the replay with native decoding. These are **denoising passes**, not comparisons of recurrent depth.
+
+| Model | Slots | Pass 1 | Pass 2 | Pass 3 | Pass 4 | Final exact blocks |
+|---|---:|---:|---:|---:|---:|---:|
+| CE | 100K | 6.18% | 6.20% | 6.07% | 5.93% | 0/704 |
+| CE | 250K | 5.27% | 4.56% | 3.89% | 3.55% | 0/704 |
+| CE | 500K | 7.16% | 4.49% | 4.12% | 3.89% | 0/704 |
+| CE | 1M | 9.32% | 7.00% | 6.46% | 6.37% | 0/704 |
+| DUO | 100K | 6.50% | 6.50% | 6.50% | 6.50% | 0/704 |
+| DUO | 250K | 6.50% | 6.50% | 6.50% | 6.50% | 0/704 |
+| DUO | 500K | 6.45% | 6.55% | 6.55% | 6.55% | 0/704 |
+| DUO | 1M | 6.59% | 5.68% | 5.54% | 5.58% | 0/704 |
+
+At 1M CE lost 166 net matches (525 → 359 of 5,632); ignoring truncation would restore only five. DUO lost 57 (371 → 314) with no early EOS. These scores measure agreement with **one** valid continuation, not the full set of plausible stories. The observed deterioration is not proof of a decoder defect. The model sees true retained words in training, but its own selected words in later generation passes. At half corruption CE recognized 95.34% of retained tokens versus 15.33% of changed ones; DUO scored 11.12% versus 10.83%. At t = 0.1 / 0.25 / 0.5 / 0.75 / uniform, changed-only recovery was 18.00 / 17.47 / 15.33 / 12.57 / 9.31% for CE and 14.10 / 12.48 / 10.83 / 8.45 / 6.59% for DUO. The benefit from known context does not directly translate to recovering a new block.
+
+**Native free generation.** Eight fixed 32-token validation prompts, 24 new tokens each, four recurrent loops per forward, two confidence commits per pass. Repetition is one minus unique/total trigrams within each continuation, averaged over prompts. CE at 250K already showed low repetition despite mostly disconnected words. DUO produced 192/192 periods at 100K and 250K, 188/192 at 500K, then 40/192 at 1M. At 1M CE used 97 distinct token IDs and DUO only 15. Generation throughput was 38.25 and 39.20 tokens/s respectively, including synchronized batch-one decoder wall time; spot measurements, not a speed comparison.
+
+Same prompt ending: **“…faucet for the kitchen sink. Mia's”**. Unedited generated text at 1M:
+
+- CE: “ naughty on the theAt. The was very happy and he it paper. purple, he got up and blanket thended”
+- DUO: “ mom the the big mom and the and the. They the the big. She was very the big and the the the”
+
+The [existing gate](../evaluation/stories.py) uses the 32-token prefix probe and a frozen bigram set from the original 1,024 training windows. CE failed training-bigram support (52.72% vs 59.51% required); DUO failed distinct bigrams (60.33% vs 65%). Both had ordinary output length 24. Neither generated a convincing story. The number of prompts is small and the gate is not a human preference evaluation.
+
+**Decision:** Stop at 1M. The curves were not flat, but the main finding is a gap between improved denoising and weak native generation. The best candidate for further investigation is the CE checkpoint, while retaining DUO as the fidelity reference. Before more training or adaptive inference, measure per-commit accuracy versus confidence and compare self-generated versus reference earlier commitments as a labeled diagnostic only, with matched open-position masks and noise. Do not feed reference words into any reported generation score. This tests whether errors propagate without changing the model or loss. No evidence here establishes an adaptive-depth benefit.
+
+## Reproduction and files
+
+Use the [isolated environment](../README.md), the [earlier story and paired-fit data](stories.md#reproduction), [independent controls](story_sweep.md#decision-and-reproducibility) and pinned Basil checkout under `tmp/basil`. From the repository root, for a **fresh** destination:
+
+```powershell
+$env:CUBLAS_WORKSPACE_CONFIG=":4096:8"
+$run="runs/story-pilot-replica"
+python -m scripts.story_audit --repo tmp/basil --out "$run/audit.json"
+python -m experiments.timestep_check --out "$run/checks"
+python -m data.story_pilot --out "$run/data"
+python -m experiments.story_pilot --root $run
+# After reviewing checks, stability, and expected time:
+python -m experiments.story_pilot --root $run --extend
+python -m scripts.story_pilot_report --root $run
+python -m scripts.story_block_replay --root $run
+```
+
+Only the last two commands are needed to reanalyze existing pilot checkpoints; omit `--root` for the recorded run. The extension resumes saved model and optimizer state after checking the protocol and checkpoint digests. Repeating the short screen over an extended summary is rejected. The pilot is separate from the historical runs. All bulky artifacts are local and Git-ignored.
+
+- [Protocol, data identity and device](../runs/story-pilot/protocol.json), [audit](../runs/story-pilot/audit.json), [memorization generations](../runs/story-pilot/checks/overfit.json), [CE variance](../runs/story-pilot/checks/ce-variance.json), [DUO variance](../runs/story-pilot/checks/duo-variance.json).
+- [CE checkpoints and curves](../runs/story-pilot/ce/) and [DUO checkpoints and curves](../runs/story-pilot/duo/): `tokens-{slots}.pt`, `updates-{slots}.json`, `curve-{slots}.json` including generations, raw probes and per-story counts. Slots: 98304, 100000, 250000, 500000, 1000000.
+- [Training summary](../runs/story-pilot/summary.json), [paired estimates and diagnostics](../runs/story-pilot/report.json), [learning curves](../runs/story-pilot/learning.svg), [full-block replay](../runs/story-pilot/block-replay.json).
