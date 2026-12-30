@@ -114,7 +114,7 @@ def contrast(rows, base):
     return result
 
 
-def run(root: Path):
+def run(root: Path, *, target=MILESTONES[-1], arm="generated", adaptive=True):
     torch.set_num_threads(2)
     _, data = load(DATA, ("train", "validation"))
     support = training_stats(data["train"])[1]
@@ -122,26 +122,39 @@ def run(root: Path):
     cal = read(NOISE_ROOT / "calibration.json")["tuning"]
     if {r["id"] for r in cal} & {r["id"] for r in scoring}:
         raise ValueError("overlapping story IDs")
-    target = MILESTONES[-1]
-    path = root / "generated" / f"tokens-{target}.pt"
+    path = root / arm / f"tokens-{target}.pt"
     checksum = digest(path)
-    if checksum != read(root / "summary.json")[f"generated-{target}"]["checkpoint"]:
+    summary = read(root / "summary.json")
+    record = (
+        summary[str(target)][arm]
+        if str(target) in summary
+        else summary[f"{arm}-{target}"]
+    )
+    if checksum != record["checkpoint"]:
         raise ValueError("changed weights")
     net, state = load_model(path, "cuda")
-    if state["arm"] != "generated" or net.cfg.parameters() != 14896768:
+    if (
+        state["arm"] != arm
+        or state["tokens"] != target
+        or net.cfg.parameters() != 14896768
+    ):
         raise ValueError("unexpected model")
-    threshold, scores = calibrate(net, cal)
-    save_json(
-        root / "exit-calibration.json",
-        dict(
-            checkpoint=checksum,
-            threshold=threshold,
-            scores=scores,
-            ids=[r["id"] for r in cal],
-        ),
-    )
     options = {f"fixed-{k}": (k, None) for k in range(1, 5)}
-    options["adaptive"] = (4, Policy("probability", threshold, (1,)))
+    threshold = None
+    if adaptive:
+        threshold, scores = calibrate(net, cal)
+        save_json(
+            root / "exit-calibration.json",
+            dict(
+                checkpoint=checksum,
+                threshold=threshold,
+                scores=scores,
+                ids=[r["id"] for r in cal],
+            ),
+        )
+        options["adaptive"] = (4, Policy("probability", threshold, (1,)))
+    else:
+        sample(net, data["validation"][-1]["ids"], support, 4, None, 33281)
     rows = {k: [] for k in options}
     rng = random.Random(77231)
     for i, r in enumerate(scoring):
@@ -159,9 +172,17 @@ def run(root: Path):
     report = {name: summarize(records) for name, records in rows.items()}
     for name, records in rows.items():
         report[name]["vs_four"] = contrast(records, rows["fixed-4"])
+    if adaptive:
+        report["adaptive"]["vs_fixed"] = {
+            k: contrast(rows["adaptive"], v)
+            for k, v in rows.items()
+            if k.startswith("fixed-")
+        }
     save_json(
         root / "depth.json",
         dict(
+            arm=arm,
+            target=target,
             checkpoint=checksum,
             threshold=threshold,
             ids=[r["id"] for r in scoring],
