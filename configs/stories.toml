@@ -1,0 +1,9 @@
+seed = 42
+lr = 0.0004
+batch = 8
+clip = 10.0
+milestones = [32, 64, 128]
+generations = 8
+prefix = 32
+continuation = 24
+commit = 2
