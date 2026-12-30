@@ -48,7 +48,7 @@ def combine(draws):
                 final=d["panel"]["final"],
                 nll=d["panel"]["selected"]["nll"],
                 ece=d["panel"]["selected"]["ece"],
-                **d["tasks"]["metrics"]["all"],
+                facts=d["tasks"]["metrics"]["all"],
             )
             for d in draws
         ],

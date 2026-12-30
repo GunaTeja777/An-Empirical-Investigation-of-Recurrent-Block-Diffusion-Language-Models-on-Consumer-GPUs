@@ -75,39 +75,54 @@ def test_draw_aggregation_preserves_clusters_and_pools_signed_bins():
     from experiments.story_alignment_eval import combine
 
     def draw(sign):
-        return dict(offset=sign,stats=dict(scores=dict(final=[1,0]),bins=[[sign*.5,sign*.25]]),
-            generation=dict(mean={"repeat3":0}, rows=[dict(metrics=dict(repeat3=0)),dict(metrics=dict(repeat3=1))]),
-            panel=dict(final=.5,exact=0,selected=dict(nll=1,ece=.375),passes=[dict(new=dict(accuracy=.5))]),
-            tasks=dict(per_pair=dict(free=[.5,0,1]),metrics=dict(all=dict(free=.5))))
+        return dict(
+            offset=sign,
+            stats=dict(scores=dict(final=[1, 0]), bins=[[sign * 0.5, sign * 0.25]]),
+            generation=dict(
+                mean={"repeat3": 0},
+                rows=[dict(metrics=dict(repeat3=0)), dict(metrics=dict(repeat3=1))],
+            ),
+            panel=dict(
+                final=0.5,
+                exact=0,
+                selected=dict(nll=1, ece=0.375),
+                passes=[dict(new=dict(accuracy=0.5))],
+            ),
+            tasks=dict(
+                per_pair=dict(free=[0.5, 0, 1]), metrics=dict(all=dict(free=0.5, nll=5))
+            ),
+        )
 
-    summary,stories,pairs=combine([draw(-1),draw(1)])
+    summary, stories, pairs = combine([draw(-1), draw(1)])
     assert summary["metrics"]["ece"] == 0
-    assert summary["metrics"]["repeat3"] == .5
-    assert stories["scores"]["final"]==[1,0]
-    assert pairs["per_pair"]["free"]==[.5,0,1]
+    assert summary["by_draw"][0]["nll"] == 1
+    assert summary["by_draw"][0]["facts"]["nll"] == 5
+    assert summary["metrics"]["repeat3"] == 0.5
+    assert stories["scores"]["final"] == [1, 0]
+    assert pairs["per_pair"]["free"] == [0.5, 0, 1]
 
 
 def test_completed_arms_match():
-    from experiments.story_alignment import ROOT,ARMS,MILESTONES,OFFSETS
+    from experiments.story_alignment import ROOT, ARMS, MILESTONES, OFFSETS
     from scripts.baseline_report import read
 
-    if not (ROOT/"generated/train-2000000.json").exists():
+    if not (ROOT / "generated/train-2000000.json").exists():
         pytest.skip("local checkpoints required")
-    spec=read(ROOT/"protocol.json")["protocol"]
-    windows=read(ROOT/"windows.json")
-    assert sum(len(w["ids"]) for w in windows)==500000
-    assert len({w["id"] for w in windows})==len(windows)
+    spec = read(ROOT / "protocol.json")["protocol"]
+    windows = read(ROOT / "windows.json")
+    assert sum(len(w["ids"]) for w in windows) == 500000
+    assert len({w["id"] for w in windows}) == len(windows)
     assert not set(spec["validation"]).intersection(w["id"] for w in windows)
     for t in MILESTONES:
-        snaps=[read(ROOT/arm/f"train-{t}.json") for arm in ARMS]
-        if t==MILESTONES[0]:
-            assert {r["parent"] for r in snaps}=={spec["parent"]}
-        assert {r["tokens"] for r in snaps}=={t}
-        a,b,c=[r["interval"] for r in snaps]
-        assert a["slots"]==b["slots"]==c["slots"]==250000
-        assert a["updates"]==b["updates"]==c["updates"]==326
-        assert a["flops"]==b["flops"]==c["flops"]
-        assert a["proposal_flops"]==0<b["proposal_flops"]==c["proposal_flops"]
-        assert a["targets"]>b["targets"]==c["targets"]
-        assert b["proposal_hash"]==c["proposal_hash"]
-    assert spec["offsets"]==list(OFFSETS)
+        snaps = [read(ROOT / arm / f"train-{t}.json") for arm in ARMS]
+        if t == MILESTONES[0]:
+            assert {r["parent"] for r in snaps} == {spec["parent"]}
+        assert {r["tokens"] for r in snaps} == {t}
+        a, b, c = [r["interval"] for r in snaps]
+        assert a["slots"] == b["slots"] == c["slots"] == 250000
+        assert a["updates"] == b["updates"] == c["updates"] == 326
+        assert a["flops"] == b["flops"] == c["flops"]
+        assert a["proposal_flops"] == 0 < b["proposal_flops"] == c["proposal_flops"]
+        assert a["targets"] > b["targets"] == c["targets"]
+        assert b["proposal_hash"] == c["proposal_hash"]
+    assert spec["offsets"] == list(OFFSETS)
