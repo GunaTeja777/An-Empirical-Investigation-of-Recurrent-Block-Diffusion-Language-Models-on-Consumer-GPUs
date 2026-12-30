@@ -119,3 +119,7 @@ Use only 1.5M checkpoints. Retain the original 64 TinyStories validation rows fo
 ### Decision after frozen conditioning and depth checks
 
 [Matched results](story_noise.md): retain the original decoder. Next recommended comparison is a paired training-input alignment diagnostic with identical early-write masks, gold versus frozen model-generated words, and unchanged CE. This is a proposal only. No 5M extension or adaptive evaluation. Require better contextual completions and coherent native text before interpreting savings from an adaptive policy.
+
+### CE alignment protocol, before scoring
+
+Branch the 1.5M CE checkpoint three ways for 500K fresh input slots each. Score the parent and +250K/+500K snapshots. Compare original CE with every fourth update replaced by a second-pass task: two observed or two frozen-model words selected blind to current labels, six open targets. Use matched four-loop native two-write decoding, 64 stories and 128 counterfactual pairs, three matched RNG offsets (0/100000/200000). Average draws within story before paired bootstrap. Primary endpoint: final decoded accuracy vs original at +500K. Compare predicted vs observed to isolate commitment contents. Inspect first-to-final gap, previous-write repair, selection NLL/ECE, context, free text and repetition. Treat better token agreement without contextual or coherence gains as insufficient for deployment; if agreement improves, check fixed and adaptive costs diagnostically, with no success claim on weak text. No automatic extension.

@@ -76,20 +76,22 @@ def make_pairs(tok):
 
 
 @torch.inference_mode()
-def evaluate_pairs(model, pairs, k, times, depth, device="cuda", mode="bf16"):
+def evaluate_pairs(
+    model, pairs, k, times, depth, device="cuda", mode="bf16", *, offset=0
+):
     """Free decoding first. Candidate comparison never constrains prediction."""
     variants = []
     for side in (0, 1):
         rows = [p["variants"][side] for p in pairs]
         prefix = torch.tensor([r["prefix"] for r in rows], device=device)
-        seed_all(4432)
+        seed_all(4432 + offset)
         x = torch.cat([prefix, torch.randint(4096, (len(rows), 8), device=device)], 1)
         z = []
 
         def capture(x, latent, remaining, active, new, logits):
             z.append(logits[:, 0].masked_fill(~new[:, :1], 0))
 
-        seed_all(41532)
+        seed_all(41532 + offset)
         ids = block(model, x, Strategy(k=k), 0, mode, capture, times=times, depth=depth)
         variants.append((ids[:, 0].cpu(), torch.stack(z).sum(0).log_softmax(-1).cpu()))
     targets = torch.tensor([[r["answer"] for r in p["variants"]] for p in pairs])

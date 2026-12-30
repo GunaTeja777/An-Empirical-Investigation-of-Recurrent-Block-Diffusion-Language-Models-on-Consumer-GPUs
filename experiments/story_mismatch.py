@@ -66,20 +66,20 @@ def replay(net, x, y, k, times, depth, repair=True, mode="bf16"):
     return frames
 
 
-def panel(net, ids, k, times, depth, ref):
+def panel(net, ids, k, times, depth, ref, *, offset=0, benchmark=True):
     actual = []
     rotated = []
     inputs = []
     for start in range(8, 96, 8):
         y = ids[:, start : start + 8]
-        seed_all(674 + start)
+        seed_all(674 + start + offset)
         noise = torch.randint_like(y, 4096)
         for roll, stream in [(False, actual), (True, rotated)]:
             prompt = ids[:, :start]
             x = torch.cat([prompt.roll(1, 0) if roll else prompt, noise], 1)
-            if not roll:
+            if not roll and benchmark:
                 inputs.append(x)
-            seed_all(45000 + start)
+            seed_all(45000 + start + offset)
             stream.append(replay(net, x, y, k, times, depth, repair=not roll))
     facts = [pool(rows) for rows in zip(*actual, strict=True)]
     wrong = [pool(rows) for rows in zip(*rotated, strict=True)]
@@ -98,9 +98,11 @@ def panel(net, ids, k, times, depth, ref):
         summary[name] = float(val.mean())
     for p, f in zip(summary["passes"], facts, strict=True):
         p["repaired_new"] = float(f["corrected"][f["new"]].float().mean())
+    if not benchmark:
+        return summary, doc, final
     seconds = 0.0
     for x in inputs:
-        seed_all(45000 + x.size(1) - 8)
+        seed_all(45000 + x.size(1) - 8 + offset)
         sync("cuda")
         start = perf_counter()
         block(net, x, Strategy(k=k), 0, depth=depth, times=times)
@@ -120,10 +122,10 @@ def panel(net, ids, k, times, depth, ref):
 
 
 @torch.inference_mode()
-def free(net, tok, ids, support, k, times, depth):
+def free(net, tok, ids, support, k, times, depth, *, offset=0):
     x = ids[:, :32]
     for j in range(3):
-        seed_all(80640 + j)
+        seed_all(80640 + j + offset)
         noise = torch.randint(4096, (len(ids), 8), device=x.device)
         chunk = block(
             net, torch.cat([x, noise], 1), Strategy(k=k), 0, depth=depth, times=times
