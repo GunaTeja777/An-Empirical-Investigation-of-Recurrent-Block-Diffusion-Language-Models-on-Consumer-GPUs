@@ -85,7 +85,9 @@ def assess(net, family, tok, cfg, rows, stats, levels):
     )
 
 
-def fit_interval(folder, target, groups, net, opt, family, sampler, prior, binding):
+def fit_interval(
+    folder, target, groups, net, opt, family, sampler, prior, binding, *, monitor=None
+):
     path = folder / f"tokens-{target}.pt"
     i = prior.get("step", 0)
     elapsed = prior.get("seconds", 0.0)
@@ -103,6 +105,8 @@ def fit_interval(folder, target, groups, net, opt, family, sampler, prior, bindi
         start = perf_counter()
         ids, valid = batch([(r["ids"], 8) for r in part], net.cfg.context, "cuda")
         rec = step(net, opt, loss_on_batch(net, ids, valid, family, sampler), 10.0)
+        if monitor is not None:
+            monitor(net, i, rec)
         sync("cuda")
         elapsed += perf_counter() - start
         slots = sum(len(r["ids"]) for r in part)

@@ -57,14 +57,14 @@ def combine(draws):
     return report, dict(scores=scores, bins=bins.tolist()), dict(per_pair=tasks)
 
 
-def validate_row(net, tok, ids, support, pairs, offset):
+def validate_row(net, tok, ids, support, pairs, offset, *, depth=4, benchmark=False):
     times = grid(2)["original"]
     results, stats, _ = panel(
-        net, ids, 2, times, 4, None, offset=offset, benchmark=False
+        net, ids, 2, times, depth, None, offset=offset, benchmark=benchmark
     )
     results.pop("final_minus_reference")
-    samples = free(net, tok, ids, support, 2, times, 4, offset=offset)
-    facts = evaluate_pairs(net, pairs, 2, times, 4, offset=offset)
+    samples = free(net, tok, ids, support, 2, times, depth, offset=offset)
+    facts = evaluate_pairs(net, pairs, 2, times, depth, offset=offset)
     return dict(
         offset=offset, panel=results, stats=stats, generation=samples, tasks=facts
     )
