@@ -84,3 +84,60 @@ def test_accumulation_stratifies_each_draw_and_weights_valid_tokens(monkeypatch)
     ]
     torch.testing.assert_close(actual, expected)
     assert actual.norm() > 0
+
+
+def test_stratified_duo_end_to_end():
+    """Compare the actual two-pass training path with the pinned PyTorch oracle."""
+    repo = Path("tmp/basil")
+    if not repo.exists():
+        pytest.skip("requires pinned Basil checkout")
+    ref = upstream(repo)
+    model = Transformer(config("configs/debug.toml")[0])
+    args = SimpleNamespace(
+        noise=ref.LogLinear(EPS),
+        model_args=SimpleNamespace(
+            block_size=8,
+            vocab_size=model.cfg.vocab,
+            antithetic_sampling=True,
+            sampling_eps=EPS,
+        ),
+    )
+    ids = torch.randint(7, model.cfg.vocab, (3, 24))
+    valid = torch.ones_like(ids, dtype=torch.bool)
+    valid[:, :8] = False
+    valid[-1, -8:] = False
+    seed_all(291)
+    times = ref._sample_block_t(args, 3, 3, "cpu")
+    a, da, _ = ref._block_and_position_alpha(args, times, 24)
+    a[~valid] = 1
+    noisy = ref._q_xt(args, ids, a)
+    captured = []
+
+    def observe(module, inputs, kwargs, output):
+        captured.append((inputs[0][:, 24:], kwargs["sigma"][:, 24:], output))
+
+    handle = model.register_forward_hook(observe, with_kwargs=True)
+    seed_all(291)
+    try:
+        actual, _ = objective(model, ids, valid, 4, 0.9, timestep_sampler="stratified")
+    finally:
+        handle.remove()
+    assert len(captured) == 2
+    for x, sigma, _ in captured:
+        assert torch.equal(noisy, x)
+        torch.testing.assert_close(sigma, -a.log())
+    assert not actual[~valid].any()
+    logits = captured[-1][2].logits
+    oracle = ref.pytorch_duo_loss(
+        logits[valid], noisy[valid], ids[valid], a[valid], da[valid], valid[valid]
+    )
+    weights = ref.token_weights(valid, torch.zeros_like(ids), "token")
+    loss = actual.sum() / valid.sum()
+    expected = (oracle * weights[valid]).sum()
+    torch.testing.assert_close(loss, expected, atol=5e-5, rtol=3e-4)
+    torch.testing.assert_close(
+        torch.autograd.grad(loss, logits, retain_graph=True)[0],
+        torch.autograd.grad(expected, logits)[0],
+        atol=2e-6,
+        rtol=5e-4,
+    )

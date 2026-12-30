@@ -51,3 +51,17 @@ def test_unique_windows_if_available():
     assert len({r["id"] for r in all_rows}) == len(all_rows)
     assert len({tuple(r["ids"][:32]) for r in all_rows}) == len(all_rows)
     assert all(not set(r["ids"][8:-1]).intersection({0, 1, 2}) for r in extra)
+
+
+def test_document_pairing_and_frequency_controls():
+    from scripts.story_pilot_report import expanding_unigram, paired
+
+    levels = [dict(t=0.5, per_story=[[2, 1, 1], [2, 1, 0]])]
+    same = paired(levels, levels)
+    assert same == dict(delta=0, interval=[0, 0])
+    with pytest.raises(ValueError):
+        paired(levels, [dict(t=0.5, per_story=[[1, 1, 1], [3, 1, 0]])])
+    rows = [dict(ids=[1] * 8 + [4] * 8), dict(ids=[1] * 8 + [5] * 16)]
+    result = expanding_unigram(rows, rows[:1], [16, 40])
+    assert result[16]["accuracy"] == 1 and result[40]["accuracy"] == 0
+    assert result[16]["nll"] < result[40]["nll"]
