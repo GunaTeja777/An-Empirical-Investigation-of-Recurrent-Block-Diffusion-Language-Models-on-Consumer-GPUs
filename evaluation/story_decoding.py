@@ -1,10 +1,11 @@
-"""Fixed-four diagnostic decoders. The production decoder is not modified."""
+"""Diagnostic decoders. The production decoder is not modified."""
 
 from dataclasses import dataclass
 import torch
 from torch import Tensor
 
 from data.tokenize import EOS
+from minibasil.diffusion.duo import schedule
 from minibasil.inference.decode import live_inputs
 from minibasil.runtime import amp
 
@@ -45,9 +46,22 @@ def choose(
 
 @torch.inference_mode()
 def block(
-    model, x: Tensor, arm: Strategy, order_seed: int, mode="bf16", observe=None
+    model,
+    x: Tensor,
+    arm: Strategy,
+    order_seed: int,
+    mode="bf16",
+    observe=None,
+    *,
+    depth: int = 4,
+    times: tuple[float, ...] | None = None,
+    before=None,
 ) -> Tensor:
     """Decode one initialized block. Observer receives pre-write, label-free tensors."""
+    if times is not None and (
+        len(times) != 8 // arm.k or not all(0 < t <= 1 for t in times)
+    ):
+        raise ValueError("one valid time per denoising pass required")
     x = x.clone()
     live = x[:, -8:]
     active = torch.ones_like(live, dtype=torch.bool)
@@ -60,8 +74,16 @@ def block(
         priority = torch.rand(live.shape, device=x.device, generator=rng)
     latent = None
     with amp(x.device.type, mode):
-        for remaining in range(8, 0, -arm.k):
-            out = model(x, loops=4, latent=latent, **live_inputs(x, 8, remaining))
+        for j, remaining in enumerate(range(8, 0, -arm.k)):
+            kw = live_inputs(x, 8, remaining)
+            if times is not None and times[j] != remaining / 8:
+                a, _ = schedule(
+                    torch.tensor(times[j], device=x.device, dtype=torch.float32)
+                )
+                kw["sigma"][:, -8:] = -a.log()
+            if before is not None:
+                before(x, latent, kw)
+            out = model(x, loops=depth, latent=latent, **kw)
             logits = out.logits.float()
             conf, pred = logits.softmax(-1).max(-1)
             new = choose(conf, active, arm, priority)
