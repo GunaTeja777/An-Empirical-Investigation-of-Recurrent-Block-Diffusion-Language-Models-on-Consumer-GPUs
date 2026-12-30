@@ -193,6 +193,14 @@ def run(root: Path, extend: bool):
     else:
         save_json(protocol_file, dict(protocol=protocol, hardware=hardware()))
     binding = digest(protocol_file)
+    summary_path = root / "summary.json"
+    if summary_path.exists() and not extend:
+        if any(
+            row["tokens"] > SCREEN
+            for history in read(summary_path)["curves"].values()
+            for row in history
+        ):
+            raise ValueError("extended results exist; use --extend to verify or resume")
     histories = {family: [] for family in rates}
     stopped = set()
     for target, groups in batches(train, extra, c["milestones"] if extend else []):
@@ -283,7 +291,7 @@ def run(root: Path, extend: bool):
                 stopped.add(family)
                 print("plateau", family, target, flush=True)
             save_json(
-                root / "summary.json",
+                summary_path,
                 dict(
                     curves=histories,
                     plateau=sorted(stopped),

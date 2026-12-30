@@ -8,7 +8,9 @@ Can a block denoiser decide how many times to reuse its transformer core without
 
 [Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
 
-**[TinyStories LR sweep and DUO pipeline audit](docs/story_sweep.md).** Across five noise levels, always predicting a period recovered 6.78% of changed validation tokens. The best CE rate recovered 6.55%; all DUO rates tied the baseline. Both previous controls reproduced exactly. The 1M-token extension and adaptive comparison were not triggered.
+**[TinyStories sampler comparison and 1M-token runs](docs/story_pilot.md).** Basil's stratified sampler lowered DUO gradient variance on a fixed batch but did not improve short-run recovery. After 1M input tokens each, CE and DUO recovered 14.53% and 10.49% of changed validation tokens versus 6.78% for the mode. Starting from uniform noise, final decoded token accuracy was only 6.37% and 5.58%. Neither model produced coherent stories or qualified for adaptive testing. The final eight-question DUO memorization check reached 24/24 native generations at 300 updates.
+
+**[Earlier TinyStories LR sweep and DUO pipeline audit](docs/story_sweep.md).** With independent sampling at 98,304 input tokens, always predicting a period recovered 6.78% of changed validation tokens. The best CE rate recovered 6.55%; all DUO rates tied the baseline. Both previous controls reproduced exactly.
 
 **[Paired CE vs DUO and TinyStories](docs/stories.md).** On eight memorized questions CE got 24/24 and 22/24 generations across two seeds; original DUO got 0/24 in both. After 98,304 TinyStories input tokens per model, CE recovered 85.9% of retained but only 3.0% of changed tokens under half corruption. DUO continued every sampled prompt with periods. AR used context but repeated phrases. Neither diffusion run qualified for adaptive testing.
 

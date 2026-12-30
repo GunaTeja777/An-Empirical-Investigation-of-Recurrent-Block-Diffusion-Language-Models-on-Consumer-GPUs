@@ -65,3 +65,27 @@ def test_document_pairing_and_frequency_controls():
     result = expanding_unigram(rows, rows[:1], [16, 40])
     assert result[16]["accuracy"] == 1 and result[40]["accuracy"] == 0
     assert result[16]["nll"] < result[40]["nll"]
+
+
+def test_uniform_commit_replay_matches_native():
+    import torch
+    from data.tokenize import EOS
+    from minibasil.config import config
+    from minibasil.inference.decode import decode
+    from minibasil.modeling.network import Transformer
+    from minibasil.runtime import seed_all
+    from scripts.story_block_replay import commits
+
+    seed_all(123)
+    model = Transformer(config("configs/debug.toml")[0]).eval()
+    with torch.no_grad():
+        model.head.weight.normal_(std=0.01)
+    prefix = list(range(10, 26))
+    seed_all(73)
+    native, _ = decode(model, prefix, 8, 4, commit=2)
+    seed_all(73)
+    x = torch.cat((torch.tensor([prefix]), torch.randint(model.cfg.vocab, (1, 8))), 1)
+    replay = commits(model, x, "fp32")[-1, 0].tolist()
+    if EOS in replay:
+        replay = replay[: replay.index(EOS) + 1]
+    assert replay == native

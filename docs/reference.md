@@ -45,6 +45,8 @@ Rows are `[clean; noisy]` with positions reset halfway. Clean queries see clean 
 
 Loopholing runs the same depth twice on the same corruption, with independently sampled initial states. The first pass is detached and skips its head. Its **pre-final-norm coda output** enters only noisy embeddings through a bias-free, zero-gain LayerNorm with 90% row retention. Validation loss uses full retention when enabled. During sampling there is no extra teacher pass: feed back the preceding latent within a block, reset at the boundary. Each pass uses the remaining open fraction as $t$ and fills the highest-probability open position(s) with greedy predictions. Uncommitted random tokens remain in place.
 
+The above validation convention refers to the general trainer. The [TinyStories pilot](story_pilot.md) retains the original story sweep's fixed-seed 90% validation feedback and AdamW settings (clip 10, decay on all parameters). The general trainer defaults to independent draws for compatibility; set `timestep_sampler = "stratified"` under `[train]` for Basil's per-microbatch sampler. The pilot uses the latter for training and common independent draws for validation loss.
+
 ## Scope differences
 
 - Basil: 1,000,251,648 parameters, 65,536-token BPE, width 2,048, 32 heads, FFN 8,192, time width 128, block 32; 2/5/7 stored stacks, 21.5 mean training layers and 29 at four loops. Paper document contexts 4K then 16K; 8K packed pretraining rows are not the document limit.

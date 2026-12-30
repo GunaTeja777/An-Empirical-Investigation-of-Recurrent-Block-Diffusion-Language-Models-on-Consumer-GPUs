@@ -5,7 +5,13 @@ from torch.nn import functional as F
 from data.tokenize import PAD
 from minibasil.modeling.network import Transformer
 from minibasil.modeling.cost import ops
-from minibasil.diffusion.duo import block_mask, corrupt, duo, sample_block_times, schedule
+from minibasil.diffusion.duo import (
+    block_mask,
+    corrupt,
+    duo,
+    sample_block_times,
+    schedule,
+)
 
 
 def objective(
