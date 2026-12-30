@@ -8,6 +8,8 @@ Can a block denoiser decide how many times to reuse its transformer core without
 
 [Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
 
+**[TinyStories continuation to 1.5M per model](docs/story_continuation.md).** CE and DUO improved changed-token recovery to 19.09% and 14.83%. Final two-write accuracy reached 6.98% and 6.32%, with neither paired gain clearly above zero. DUO's iterative accuracy loss widened. No 5M extension or adaptive run was launched.
+
 **[Why iterative decoding loses accuracy](docs/story_decoding.md).** Across the same 704 validation blocks, feeding earlier predictions back hurt both frozen 1M models. Lower noise conditioning also hurt CE. One-pass decoding increased reference-token agreement and reduced computation, but made the text more repetitive. No training or adaptive-depth tuning was performed in this study.
 
 **[TinyStories sampler comparison and 1M-token runs](docs/story_pilot.md).** Basil's stratified sampler lowered DUO gradient variance on a fixed batch but did not improve short-run recovery. After 1M input tokens each, CE and DUO recovered 14.53% and 10.49% of changed validation tokens versus 6.78% for the mode. Starting from uniform noise, final decoded token accuracy was only 6.37% and 5.58%. Neither model produced coherent stories or qualified for adaptive testing. The final eight-question DUO memorization check reached 24/24 native generations at 300 updates.
