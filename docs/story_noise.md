@@ -86,3 +86,47 @@ Generation repetition = duplicate trigram fraction, diversity = distinct bigram 
 - DUO full: “ mom was happy to the. He. He the end and wanted and the. He was so happy and said..”
 
 Line breaks normalized. Fragments and repeated generic phrases remain. Prefix rotation affects probabilities, but the minimal pairs show that this does not imply using the relevant fact. The samples and surface metrics are qualitative diagnostics, not a blinded human rating.
+
+## Fixed-depth diagnostic (original schedule, two writes)
+
+| Model | Loops | First proposal | Final | NLL | ECE | Free fact accuracy | Panel time |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CE | 1 | 9.20% | 6.37% | 6.831 | 14.57% | 1.95% | 1.34 s |
+| CE | 2 | 10.01% | 6.80% | 6.865 | 14.92% | 4.30% | 1.96 s |
+| CE | 3 | 10.25% | 7.01% | 6.849 | 14.95% | 4.69% | 2.52 s |
+| CE | 4 | 10.28% | 6.98% | 6.871 | 15.10% | 5.47% | 2.44 s |
+| DUO | 1 | 8.01% | 5.66% | 6.735 | 7.30% | 3.91% | 2.07 s |
+| DUO | 2 | 8.70% | 5.98% | 6.744 | 5.88% | 4.30% | 2.34 s |
+| DUO | 3 | 8.74% | 6.20% | 6.729 | 5.07% | 4.69% | 2.96 s |
+| DUO | 4 | 8.79% | 6.32% | 6.710 | 4.66% | 4.69% | 3.15 s |
+
+| Increment | CE first Δ, pp [95%] | CE final Δ, pp [95%] | DUO first Δ, pp [95%] | DUO final Δ, pp [95%] |
+|---|---:|---:|---:|---:|
+| 1 → 2 | +0.82 [0.46, 1.17] | +0.43 [−0.18, 1.03] | +0.69 [0.32, 1.05] | +0.32 [−0.18, 0.80] |
+| 2 → 3 | +0.23 [−0.02, 0.48] | +0.21 [−0.25, 0.66] | +0.04 [−0.20, 0.27] | +0.21 [−0.11, 0.55] |
+| 3 → 4 | +0.04 [−0.18, 0.25] | −0.04 [−0.37, 0.30] | +0.05 [−0.12, 0.23] | +0.12 [−0.16, 0.43] |
+
+The second loop helps initial prediction. Later benefits are uncertain. End-to-end 1 → 4 final gains were +0.60 pp [−0.07, 1.28] CE and +0.66 pp [0.11, 1.21] DUO. The fourth loop fixed 31 CE matches and lost 33; DUO gained 29 and lost 22. Similar averages can hide changes on individual examples. Failure to detect a difference is not equivalence.
+
+Each pass costs 4 + 2 × loops transformer layers. Across the two-write panel, depths 1/2/3/4 executed 16,896 / 22,528 / 28,160 / 33,792 layer-sequences, approximately 3.878 / 5.176 / 6.473 / 7.770 TFLOPs. Four or eight writes at depth four cost 3.885 or 1.942 TFLOPs. Changing conditioning alone does not remove a model pass. Times are single synchronized wall-clock replays of 11 batches of 64 with inputs ready, excluding metric logging, oracle and rotated passes. System load varied; do not interpret these spot timings as speed guarantees. No adaptive readout overhead was incurred because no adaptive policy ran.
+
+## Recommendation
+
+**Controlled alignment experiment, not yet launched.** Use the frozen full-noise arm as an inference control, not a replacement for the reference decoder. Its better scores came with poorer diversity and no evidence of reliable fact tracking. A further scale-up alone is not justified.
+
+To isolate the mismatch, start paired CE continuations from the same checkpoint with the same data, optimizer state, times and exposure. On a small prespecified fraction of training-only blocks, use no-gradient predictions from a frozen copy to select two positions from a uniform start. In the control put true tokens in those positions; in the treatment put the predicted tokens there. Match positions, open noise, conditioning, proposal cost and unchanged CE scoring. Use the original denoising pipeline elsewhere and keep DUO untouched; this would be a diagnostic data intervention, not a Basil reproduction. Evaluate untouched natural text and new fact pairs with fixed commitment schedules. Require lower error propagation without loss of contextual relevance or diversity before comparing adaptive compute. No additional experiment is implied by these results.
+
+## Reproduction
+
+Use the [isolated environment](../README.md) and local [1.5M checkpoints and data](story_continuation.md#reproduction). From the repository root, choose a fresh output path:
+
+```powershell
+$env:CUBLAS_WORKSPACE_CONFIG=":4096:8"
+$run="runs/story-noise-replica"
+python -m experiments.story_noise --root $run
+python -m experiments.story_mismatch --root $run
+python -m scripts.story_context_control --root $run
+python -m scripts.story_noise_report --root $run
+```
+
+The final command alone regenerates the figure and summary. Omit `--root` to read the local completed study. [CE](../runs/story-noise/ce/) and [DUO](../runs/story-noise/duo/) contain per-arm trajectories, paired intervals, completion results, generated strings, prompts, cost and aliases. The [summary](../runs/story-noise/summary.json) includes marginal gains/losses and per-pass accuracy. [Tests](../tests/test_story_noise.py) cover native equivalence, live conditioning, factual/repair separation, paired prompts, calibration disjointness and saved comparisons. Artifacts are local, Git-ignored and separate from prior runs.

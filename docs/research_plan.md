@@ -115,3 +115,7 @@ Resume both 1M model/AdamW states. Keep LRs, seeds, stratified draws, data order
 ## Frozen noise schedules and depth diagnostic · 2026-12-30
 
 Use only 1.5M checkpoints. Retain the original 64 TinyStories validation rows for matched evaluation; choose schedules on 48 additional disjoint validation stories, never on the original panel, calibration or test partitions. Minimize selection NLL over three block starts (8, 40, 80) per tuning story separately for each objective and commitment count, considering the original schedule, constant times 0.5, 0.75, 0.9, 1, and schedules with floors 0.75 or 0.9. Compare decreasing, full, intermediate (0.5), and the validation winner at four loops with 2/4/8 writes. Primary comparison: two writes. Separately vary only recurrent loops 1–4 under original two-write decoding. Evaluate reference agreement, NLL, calibration, per-pass outcomes, previous-write repair, rotated prefixes, free text and counterfactual one-token fact retrieval. No adaptive tuning or weight updates. Prioritize preservation of free text and context over isolated accuracy gains.
+
+### Decision after frozen conditioning and depth checks
+
+[Matched results](story_noise.md): retain the original decoder. Next recommended comparison is a paired training-input alignment diagnostic with identical early-write masks, gold versus frozen model-generated words, and unchanged CE. This is a proposal only. No 5M extension or adaptive evaluation. Require better contextual completions and coherent native text before interpreting savings from an adaptive policy.

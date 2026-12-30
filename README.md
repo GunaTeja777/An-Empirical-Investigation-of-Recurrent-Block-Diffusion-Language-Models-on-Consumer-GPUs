@@ -8,6 +8,8 @@ Can a block denoiser decide how many times to reuse its transformer core without
 
 [Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
 
+**[Frozen 1.5M conditioning and depth study](docs/story_noise.md).** Full-noise conditioning improved token agreement and calibration but reduced diversity. Neither model completed both sides of any paired fact test. The second recurrent loop improved initial predictions; final gains from the fourth were uncertain. No further training or adaptive policy was run.
+
 **[TinyStories continuation to 1.5M per model](docs/story_continuation.md).** CE and DUO improved changed-token recovery to 19.09% and 14.83%. Final two-write accuracy reached 6.98% and 6.32%, with neither paired gain clearly above zero. DUO's iterative accuracy loss widened. No 5M extension or adaptive run was launched.
 
 **[Why iterative decoding loses accuracy](docs/story_decoding.md).** Across the same 704 validation blocks, feeding earlier predictions back hurt both frozen 1M models. Lower noise conditioning also hurt CE. One-pass decoding increased reference-token agreement and reduced computation, but made the text more repetitive. No training or adaptive-depth tuning was performed in this study.

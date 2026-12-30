@@ -102,3 +102,7 @@ Both stratified arms completed exactly 1M input slots each with saved optimizer 
 ## 2026-12-30 • TinyStories 1.5M continuation
 
 [Full report and commands](story_continuation.md). Resumed both model and AdamW states at step 1,305; saved 1.25M and 1.5M checkpoints at steps 1,631 and 1,957. Added 500,000 fresh input slots per objective with 5,210 distinct stories. Combined synchronized training time 354.22 s. Matched 2/4/8-write evaluation at all three budgets. Recovery improved by 4.56 pp CE and 4.34 pp DUO, but both 95% intervals for final native accuracy change included zero. DUO's decoding loss widened by 1.46 pp [0.62, 2.31]. CE remained overconfident in later passes. No 5M extension or adaptive evaluation. All 87 tests passed; verified parent and child digests and finite optimizer moments.
+
+## 2026-12-30 • Frozen 1.5M conditioning and loop-depth diagnostics
+
+[Results and commands](story_noise.md). Calibrated only on 48 separate validation windows. Both models selected full noise for two/four writes. On 704 paired scoring blocks, full noise at two writes improved final accuracy from 6.98 to 8.03% CE and 6.32 to 6.73% DUO. Calibration error fell but context NLL advantage and bigram diversity also fell. No arm answered both sides of any of 128 fact pairs, including the second prompt format. The second loop improved first proposals; the fourth loop did not clearly improve final accuracy. All 97 tests passed. Checkpoint hashes unchanged. No training, reserved assessment or adaptive inference.
