@@ -3,7 +3,6 @@
 import hashlib
 import json
 from pathlib import Path
-from shutil import copyfile
 
 RUNS = Path("runs")
 DOCS = Path("docs")
@@ -89,4 +88,8 @@ if __name__ == "__main__":
         ("duo-final/pareto.svg", "duo_depth.svg"),
         ("story-scale/curves.svg", "ce_learning.svg"),
     ]:
-        copyfile(RUNS / src, DOCS / dest)
+        # Matplotlib emits trailing spaces on path-data lines. Preserve separators.
+        lines = (RUNS / src).read_text(encoding="utf8").splitlines()
+        (DOCS / dest).write_text(
+            "\n".join(line.rstrip() for line in lines) + "\n", encoding="utf8"
+        )

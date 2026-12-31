@@ -14,6 +14,23 @@ The final release is not the arithmetic checkpoint. For historical replay the dr
 4. [Bounded DUO run](duo_final.md#reproduction). Requires the archived 1.5M checkpoint and verified input hashes. New hardware, library versions or regenerated archives may not be byte-identical. Verification failing on a different artifact is not an invitation to bypass the identity checks.
 5. [Export and parity](release.md). The safe release omits optimizer state; only the original trusted checkpoint can resume training.
 
+## Reading the archived numbers without training
+
+The [tracked aggregate snapshot](results.json) contains no story text or prompt IDs. Rates are fractions, NLL is in nats and the timing fields use seconds unless explicitly suffixed. The DUO keys are cumulative input slots; each training interval excludes earlier work. Inspect a row with only Python's standard library:
+
+```python
+import json
+from pathlib import Path
+
+data = json.loads(Path("docs/results.json").read_text(encoding="utf8"))
+last = data["duo"]["20000000"]
+for depth, row in last["depths"].items():
+    print(depth, f'{row["metrics"]["final"]:.2%}', row["timing"]["flops"] / 704 / 1e9)
+print(last["eligibility"])
+```
+
+With the completed run archive present, `python -m scripts.research_snapshot` regenerates the aggregate JSON and copies three existing vector plots into the documentation. [The snapshot script](../scripts/research_snapshot.py) hashes its JSON inputs and does not evaluate a model or change a checkpoint. The CE alignment timing panel is batch one; the fixed DUO measurements are batched. Do not pool their latencies. For the original protocol and historical commands see the reports above.
+
 ## Short reproducible runs
 
 Use fresh output paths. The first command generates data, trains debug pretrain → reasoning SFT → verified short traces, calibrates on validation, evaluates all depths and creates figures. The next two check the full-size model without launching a research-scale job. The profile's `--estimate` **does not** change its 4,096-token training budget.
