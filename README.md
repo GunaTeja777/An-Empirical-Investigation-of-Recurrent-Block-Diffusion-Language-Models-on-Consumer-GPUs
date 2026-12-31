@@ -21,6 +21,26 @@
 
 **What did not:** the model never established reliable arithmetic or coherent story generation. At 20M it recovered 29.43% of corrupted tokens but matched only 9.72% of reference tokens under native generation. No fixed depth answered both variants of a fact pair correctly. The final DUO model **did not qualify for adaptive testing**. Earlier adaptive results did not beat competitive cheap fixed depths.
 
+## MiniBasil in four figures
+
+<p align="center">
+  <a href="docs/minibasil-linkedin.pdf">
+    <img src="docs/minibasil-01-cover.png" width="320" alt="Two loops or four? Open the five-page MiniBasil research carousel.">
+  </a>
+</p>
+
+**[Open the LinkedIn carousel (PDF)](docs/minibasil-linkedin.pdf)** · [Download all images, PDFs and caption (ZIP)](docs/minibasil-linkedin.zip) · [Read the post caption](docs/minibasil-linkedin-caption.txt)
+
+[Illustrated research brief (PDF)](docs/minibasil_brief.pdf) · [Full-resolution cover (PNG)](docs/minibasil-01-cover.png)
+
+Select a figure to open the full-resolution image. The comparison uses fixed loop counts, not an adaptive exit policy.
+
+| [Architecture](docs/minibasil-02-architecture.png) | [Training and validation](docs/minibasil-03-learning.png) |
+|:---:|:---:|
+| [![Six stored transformer layers with two shared core layers repeated one to four times.](docs/minibasil-02-architecture.png)](docs/minibasil-02-architecture.png) | [![DUO loss fell from 5.067 to 3.819. Recovery reached 29.43% but native accuracy reached only 9.72%.](docs/minibasil-03-learning.png)](docs/minibasil-03-learning.png) |
+| **[Fixed-loop computation](docs/minibasil-04-fixed-depth.png)** | **[Research limitations](docs/minibasil-05-limitations.png)** |
+| [![Two loops used 33.4% less estimated work and 32.3% less panel time than four, with similar token agreement.](docs/minibasil-04-fixed-depth.png)](docs/minibasil-04-fixed-depth.png) | [![Zero of 384 fact-pair draws were fully correct. The final checkpoint did not qualify for adaptive testing.](docs/minibasil-05-limitations.png)](docs/minibasil-05-limitations.png) |
+
 ## Representative results
 
 | Experiment | Measured outcome | Interpretation |

@@ -1,0 +1,16 @@
+What happens if you run the same two transformer layers twice instead of four times?
+
+I built MiniBasil, a 14.9M-parameter diffusion language model inspired by Basil 1B, and trained it on 20M TinyStories tokens using an RTX 3050 laptop GPU.
+
+At the final checkpoint, I compared four fixed depths on the same prompts. Two loops used 33.4% less estimated computation and took 32.3% less time than four across 704 blocks. Reference-token agreement was similar: 9.80% vs. 9.72%.
+
+The harder question was whether the model actually used the context. I changed a fact in each prompt and checked whether the model could answer both versions correctly. At four loops, it never got both right across 128 pairs and three decoding seeds.
+
+That changed how I interpreted the speedup. Two loops were cheaper, but the final model wasn't reliable enough to test adaptive exits. And on an earlier checkpoint, the adaptive decoder cost more than simply running two loops.
+
+My takeaway: before adding a mechanism that decides when to stop, measure what it costs to make that decision. Then compare it with the cheapest fixed setting that does the job.
+
+Code and research notes:
+https://github.com/GunaTeja777/Adaptive-Recurrent-Depth-in-Small-Diffusion-Language-Models-under-Consumer-GPU-Constraints
+
+#MachineLearning #DiffusionModels #PyTorch #AIResearch
