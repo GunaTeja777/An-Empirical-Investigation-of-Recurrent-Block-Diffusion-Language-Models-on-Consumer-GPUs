@@ -1,3 +1,15 @@
+<p align="center">
+  <img src="docs/banner.jpg" alt="MiniBasil — Adaptive Recurrent Depth in Small Diffusion Language Models" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/GunaTeja777/Adaptive-Recurrent-Depth-in-Small-Diffusion-Language-Models-under-Consumer-GPU-Constraints"><img src="https://img.shields.io/badge/GitHub-MiniBasil-2d6a2e?style=flat&logo=github" alt="GitHub"></a>
+  <a href="https://arxiv.org/abs/2612.37545v1"><img src="https://img.shields.io/badge/Based%20on-arXiv%3A2612.37545-b31b1b?style=flat&logo=arxiv&logoColor=white" alt="arXiv"></a>
+  <a href="docs/manuscript.md"><img src="https://img.shields.io/badge/Report-Manuscript-ead7b7?style=flat" alt="Manuscript"></a>
+  <a href="https://huggingface.co/Teja555/MiniBasil"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Weights-Teja555%2FMiniBasil-ead7b7?style=flat" alt="Hugging Face Weights"></a>
+  <a href="docs/release.md"><img src="https://img.shields.io/badge/Release-20M%20DUO-ead7b7?style=flat" alt="Release"></a>
+</p>
+
 # MiniBasil
 
 **Adaptive recurrent depth in small diffusion language models**
