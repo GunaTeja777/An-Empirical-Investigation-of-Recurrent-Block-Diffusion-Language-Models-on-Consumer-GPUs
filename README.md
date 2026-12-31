@@ -62,15 +62,9 @@ One synchronized sweep of 11 batches of 64, not single-request latency. Two loop
 
 The reference study uses six unique transformer layers, RoPE, multi-head attention, GELU, adaptive LayerNorm and a diagonal gated write. The general trainer supports variable depth; the final story series trained at **fixed four**. The arithmetic and story experiments use different 4,096-entry tokenizers.
 
-```mermaid
-flowchart TD
-    A["Start with eight uniform tokens"] --> B["Predict at the chosen depth"]
-    B --> C["Commit the two most confident open positions"]
-    C --> D{"Any positions open?"}
-    D -->|"yes: lower noise, reuse latent"| B
-    D -->|"no"| E["Finish block; truncate at first EOS"]
-    E -->|"more budget and no EOS: reset latent"| A
-```
+<p align="center">
+  <img src="docs/decoding.jpg" alt="MiniBasil Block Decoding Loop" width="520">
+</p>
 
 Adaptive probes run the real coda and head without replacing the core state. With $S$ core visits and $R$ readouts, each pass executes $1+2S+3R$ layers. Probing every depth and not exiting costs **21**, versus **12** for fixed four. [Architecture, exact DUO math and parameter accounting](docs/reference.md) · [Stopping rules](docs/research_plan.md).
 
