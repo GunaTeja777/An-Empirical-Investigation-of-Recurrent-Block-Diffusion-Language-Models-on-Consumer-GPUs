@@ -106,3 +106,33 @@ def test_final_scores_if_available():
             assert r["decision"] == gate(prev, r, streak)
             streak = r["decision"]["streak"]
         prev = r
+
+
+def test_terminal_checkpoint_and_review():
+    from experiments.duo_final import SOURCE, digest, restore
+    from scripts.story_scale_report import screen
+
+    if not (ROOT / "audit.json").exists():
+        pytest.skip("requires completed DUO audit")
+    history = read(ROOT / "summary.json")
+    token = next(reversed(history))
+    row = history[token]
+    assert int(token) == TARGETS[-1] or row["decision"]["stop"]
+    net, opt, cursor = restore(
+        ROOT / "duo" / f"tokens-{token}.pt",
+        "duo",
+        read(SOURCE / "protocol.json")["protocol"],
+        digest(ROOT / "protocol.json"),
+        int(token),
+        row["checkpoint"],
+    )
+    assert net.cfg.parameters() == 14896768 and len(opt.state) == 73
+    assert cursor["step"] == 1957 + 326 * ((int(token) - START) // STEP)
+    review = read(ROOT / "audit.json")["evaluation"][token]
+    if (ROOT / "coherent.json").exists():
+        scores = read(ROOT / "coherent.json")
+        assert scores["review_sha256"] == digest(ROOT / "review.json")
+        assert len(read(ROOT / "review.json")) == 12 * len(history)
+        assert review["eligible"] == (
+            all(screen(row).values()) and review["coherent"] >= 6
+        )

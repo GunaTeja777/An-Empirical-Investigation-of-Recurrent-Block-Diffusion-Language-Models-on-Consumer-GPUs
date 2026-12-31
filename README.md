@@ -2,6 +2,8 @@
 
 **Adaptive recurrent depth in small diffusion language models** · PyTorch · single GPU · 14,896,768 trainable parameters
 
+**[Final DUO study: closed at 20M tokens](docs/duo_final.md).** Changed-token recovery rose from 14.83% to 29.43%, but native token accuracy reached only 9.72% (9.14% on confirmation). No fixed depth answered both variants of a fact pair correctly. Fixed two was competitive with four at one-third less estimated work. The generation prerequisite failed, so no adaptive policy was fitted or tested on this series. [Learning curves](runs/duo-final/curves.svg) · [Fixed-depth comparison](runs/duo-final/pareto.svg) · [20M checkpoint](runs/duo-final/duo/tokens-20000000.pt) (local artifacts).
+
 Can a block denoiser decide how many times to reuse its transformer core without sacrificing mathematical accuracy? MiniBasil is a from-scratch, instrumented reduction of [Basil 1B](https://arxiv.org/abs/2612.37545v1). Fixed and adaptive inference use **one checkpoint**, not separately trained classifiers. The experiment charges every intermediate prediction for the coda, output head and stopping rule it actually ran.
 
 **[Bounded CE scaling to 5M](docs/story_scale.md).** Both branches reached the cap. Original and generated-commitment CE recovered 27.11% and 25.70% of changed tokens, but native accuracy was only 9.996% and 10.18%. Generated CE improved calibration and predictive NLL, not reliably final accuracy. Neither passed the context and coherence screen for new adaptive testing. [Learning curves](runs/story-scale/curves.svg) · [Accuracy vs inference work](runs/story-scale/pareto.svg). Large run artifacts are local, not tracked.

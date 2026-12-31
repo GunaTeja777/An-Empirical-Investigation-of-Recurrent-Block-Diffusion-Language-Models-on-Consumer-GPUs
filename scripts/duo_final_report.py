@@ -217,8 +217,11 @@ def plots(root: Path, history: dict) -> None:
     )
     for ax, key, label in zip(
         axes,
-        ["final", "both"],
-        ["Story token accuracy (%)", "Both fact variants correct (%)"],
+        ["final", "nll"],
+        [
+            "Story token accuracy (%) • higher is better",
+            "Write NLL (nats) • lower is better",
+        ],
         strict=True,
     ):
         for n, r, color, marker in zip(
@@ -226,9 +229,8 @@ def plots(root: Path, history: dict) -> None:
         ):
             vals = [r["depths"][str(d)] for d in range(1, 5)]
             costs = [a["timing"]["flops"] / 704 / 1e9 for a in vals]
-            scores = [
-                a["metrics" if key == "final" else "facts"][key] * 100 for a in vals
-            ]
+            scale = 100 if key == "final" else 1
+            scores = [a["metrics"][key] * scale for a in vals]
             ax.plot(costs, scores, marker=marker, color=color, label=f"{n:g}M", lw=1.6)
         ax.set_xticks(costs, [f"{v:.2f}\n{d}L" for d, v in enumerate(costs, 1)])
         ax.set_xlabel("Estimated GFLOPs per 8-token block   /   loops")
