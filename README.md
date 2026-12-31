@@ -46,22 +46,9 @@ One synchronized sweep of 11 batches of 64, not single-request latency. Two loop
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    X["Clean prefix + noisy block"] --> E["Token embeddings"]
-    E --> P["Prelude × 1"]
-    P --> G["Gated input injection"]
-    Z["Random initial state"] --> G
-    G --> C["Shared core × 2 layers"]
-    C -->|"repeat up to 4 visits"| G
-    C --> D["Coda × 3"]
-    D --> H["Adaptive norm + untied head"]
-    H --> Y["4,096 logits per position"]
-    T["Noise embedding"] -.-> P
-    T -.-> C
-    T -.-> D
-    D -.->|"detached latent; next pass only"| E
-```
+<p align="center">
+  <img src="docs/architecture.jpg" alt="MiniBasil Architecture" width="100%">
+</p>
 
 | | Basil 1B | MiniBasil | Debug |
 |---|---:|---:|---:|
