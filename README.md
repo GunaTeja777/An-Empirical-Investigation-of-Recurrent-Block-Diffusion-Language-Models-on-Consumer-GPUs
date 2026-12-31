@@ -1,40 +1,55 @@
 # MiniBasil
 
-**Adaptive recurrent depth in small diffusion language models** · PyTorch · single GPU · 14,896,768 trainable parameters
+**Adaptive recurrent depth in small diffusion language models**
+14,896,768 parameters · PyTorch · single RTX 3050 Laptop GPU · study closed at 20M TinyStories tokens
 
-**[Final DUO study: closed at 20M tokens](docs/duo_final.md).** Changed-token recovery rose from 14.83% to 29.43%, but native token accuracy reached only 9.72% (9.14% on confirmation). No fixed depth answered both variants of a fact pair correctly. Fixed two was competitive with four at one-third less estimated work. The generation prerequisite failed, so no adaptive policy was fitted or tested on this series. [Learning curves](runs/duo-final/curves.svg) · [Fixed-depth comparison](runs/duo-final/pareto.svg) · [20M checkpoint](runs/duo-final/duo/tokens-20000000.pt) (local artifacts).
+[Research manuscript](docs/manuscript.md) · [Results JSON](docs/results.json) · [20M study](docs/duo_final.md) · [Model release](docs/release.md) · [Experiment log](docs/experiment_log.md)
 
-Can a block denoiser decide how many times to reuse its transformer core without sacrificing mathematical accuracy? MiniBasil is a from-scratch, instrumented reduction of [Basil 1B](https://arxiv.org/abs/2612.37545v1). Fixed and adaptive inference use **one checkpoint**, not separately trained classifiers. The experiment charges every intermediate prediction for the coda, output head and stopping rule it actually ran.
+**What worked:** an independently implemented, reduced [Basil 1B](https://arxiv.org/abs/2612.37545v1) with a numerically checked DUO objective, shared recurrent core, native block decoding and costed early exits. The CPU and CUDA safetensors reloads reproduced the original checkpoint's predictions exactly on the release checks.
 
-**[Bounded CE scaling to 5M](docs/story_scale.md).** Both branches reached the cap. Original and generated-commitment CE recovered 27.11% and 25.70% of changed tokens, but native accuracy was only 9.996% and 10.18%. Generated CE improved calibration and predictive NLL, not reliably final accuracy. Neither passed the context and coherence screen for new adaptive testing. [Learning curves](runs/story-scale/curves.svg) · [Accuracy vs inference work](runs/story-scale/pareto.svg). Large run artifacts are local, not tracked.
+**What did not:** the model never established reliable arithmetic or coherent story generation. At 20M it recovered 29.43% of corrupted tokens but matched only 9.72% of reference tokens under native generation. No fixed depth answered both variants of a fact pair correctly. The final DUO model **did not qualify for adaptive testing**. Earlier adaptive results did not beat competitive cheap fixed depths.
 
-**[CE training–inference alignment at 2M](docs/story_alignment.md).** Three matched 500K continuations from 1.5M. Generated commitments improved final validation token accuracy (8.17% vs 7.40% original CE) but increased repetition and failed paired fact retrieval. Adaptive inference used 22.6% fewer estimated FLOPs than fixed four on a small development panel, but fixed two was cheaper and faster. No reliable story generation or adaptive reasoning result yet.
+## Representative results
 
-**1M-token arithmetic pilot on the RTX 3050 Laptop GPU.** The model stopped returning padding but scored **0/45** on held-out arithmetic and reasoning questions at every depth. The validation-selected policy exited after one loop on every pass. It used 49.7% less estimated work and 11.7% less measured time than fixed-four, but established neither adaptive behavior nor preserved reasoning accuracy. [Pilot report: diagnosis, ten milestones, five inference modes and limitations](docs/pilot_results.md).
+| Experiment | Measured outcome | Interpretation |
+|---|---|---|
+| [Arithmetic DUO, 1M](docs/pilot_results.md) | 0/45 exact at every depth; no returned PAD on milestone samples | Removing padding collapse was not reasoning. |
+| [Matched arithmetic controls](docs/baseline.md) | AR, CE and DUO each 1/256 ID; 0/128 on each of two OOD panels | Small-set memorization did not generalize. |
+| [Generated-commitment CE, 2M](docs/story_alignment.md) | Adaptive 7.47% at 21.86 GFLOPs/prompt; fixed two 7.81% at 18.82 | A saving vs four loops did not beat fixed two. |
+| [CE vs generated CE, 5M](docs/story_scale.md) | 9.996% vs 10.18% native; paired difference +0.18 pp [−0.36, +0.73] | The accuracy advantage was uncertain. |
+| [Original-objective DUO, 20M](docs/duo_final.md) | 9.72% native, 9.14% confirmation; 0/384 both-correct pair draws | Denoising improved without reliable fact use. |
 
-[Reference audit and math](docs/reference.md) · [Protocol](docs/research_plan.md) · [Experiment log](docs/experiment_log.md)
+These panels are not interchangeable: the 2M timing study scores the first eight generated positions, while the scaling studies score 704 next blocks across three decoding streams. Story accuracy means **token agreement**, not exact solutions or human-rated quality.
 
-**[Frozen 1.5M conditioning and depth study](docs/story_noise.md).** Full-noise conditioning improved token agreement and calibration but reduced diversity. Neither model completed both sides of any paired fact test. The second recurrent loop improved initial predictions; final gains from the fourth were uncertain. No further training or adaptive policy was run.
+![Four-loop DUO validation from 1.5M to 20M: changed-token recovery increases while both-correct fact completion stays at zero.](docs/duo_learning.svg)
 
-**[TinyStories continuation to 1.5M per model](docs/story_continuation.md).** CE and DUO improved changed-token recovery to 19.09% and 14.83%. Final two-write accuracy reached 6.98% and 6.32%, with neither paired gain clearly above zero. DUO's iterative accuracy loss widened. No 5M extension or adaptive run was launched.
+| DUO at 20M | Native accuracy | Write NLL (nats) | Est. GFLOPs/block | Time for 704 blocks |
+|---|---:|---:|---:|---:|
+| Fixed 1 | 9.21% | 6.530 | 5.51 | 1.263 s |
+| Fixed 2 | 9.80% | 6.550 | 7.35 | 1.703 s |
+| Fixed 3 | 9.81% | 6.569 | 9.19 | 2.075 s |
+| Fixed 4 | 9.72% | 6.586 | 11.04 | 2.515 s |
 
-**[Why iterative decoding loses accuracy](docs/story_decoding.md).** Across the same 704 validation blocks, feeding earlier predictions back hurt both frozen 1M models. Lower noise conditioning also hurt CE. One-pass decoding increased reference-token agreement and reduced computation, but made the text more repetitive. No training or adaptive-depth tuning was performed in this study.
+One synchronized sweep of 11 batches of 64, not single-request latency. Two loops used 33.4% less estimated work and 32.3% less elapsed time than four; the paired accuracy difference was +0.08 pp [−0.27, +0.43]. **This is a fixed-depth observation, not an adaptive speedup.** [All depth curves](docs/duo_depth.svg) · [CE learning curves](docs/ce_learning.svg).
 
-**[TinyStories sampler comparison and 1M-token runs](docs/story_pilot.md).** Basil's stratified sampler lowered DUO gradient variance on a fixed batch but did not improve short-run recovery. After 1M input tokens each, CE and DUO recovered 14.53% and 10.49% of changed validation tokens versus 6.78% for the mode. Starting from uniform noise, final decoded token accuracy was only 6.37% and 5.58%. Neither model produced coherent stories or qualified for adaptive testing. The final eight-question DUO memorization check reached 24/24 native generations at 300 updates.
+## Architecture
 
-**[Earlier TinyStories LR sweep and DUO pipeline audit](docs/story_sweep.md).** With independent sampling at 98,304 input tokens, always predicting a period recovered 6.78% of changed validation tokens. The best CE rate recovered 6.55%; all DUO rates tied the baseline. Both previous controls reproduced exactly.
-
-**[Paired CE vs DUO and TinyStories](docs/stories.md).** On eight memorized questions CE got 24/24 and 22/24 generations across two seeds; original DUO got 0/24 in both. After 98,304 TinyStories input tokens per model, CE recovered 85.9% of retained but only 3.0% of changed tokens under half corruption. DUO continued every sampled prompt with periods. AR used context but repeated phrases. Neither diffusion run qualified for adaptive testing.
-
-**Fixed-depth baseline:** [Denoising traces, memorization, LR sweep and learning curves](docs/baseline.md). The unchanged 15M model generated the correct answer on eight memorized questions across three decoding streams (24/24). After one pass over 4,096 diverse training questions, validation-selected AR, denoising CE and original DUO each solved only 1/256 new ID questions and none on either OOD panel. This is not yet a useful baseline for adaptive depth.
-
-**[Repetition versus diversity](docs/baseline.md#7-repetition-versus-diversity):** Matching target tokens and update counts, using 512 rather than 64 no-carry questions did not improve validation exact match in either seed. Fixed-four DUO got at most 3/64 on the common training panel. Longer training and adaptive testing remain on hold.
-
-**Single-digit diagnostic:** [Results and commands](docs/arithmetic.md). Five short, data-matched controls all scored 0/10 on unseen combinations, despite up to 31/35 correct on training pairs. A separate numerical regression readout reached 10/10 even on frozen random features. That is a positive control, not MiniBasil generation.
-
-**Numerical supervision:** [Paired 76,800-token experiment](docs/numerical.md). Two optimization seeds reduced scalar prediction error, but joint generation only solved 5+5 in each ten-pair test. Always answering 10 did just as well. The CE diagnostic uses an isolated prompt-only readout and leaves native decoding and DUO unchanged.
-
-## Design
+```mermaid
+flowchart LR
+    X["Clean prefix + noisy block"] --> E["Token embeddings"]
+    E --> P["Prelude × 1"]
+    P --> G["Gated input injection"]
+    Z["Random initial state"] --> G
+    G --> C["Shared core × 2 layers"]
+    C -->|"repeat up to 4 visits"| G
+    C --> D["Coda × 3"]
+    D --> H["Adaptive norm + untied head"]
+    H --> Y["4,096 logits per position"]
+    T["Noise embedding"] -.-> P
+    T -.-> C
+    T -.-> D
+    D -.->|"detached latent; next pass only"| E
+```
 
 | | Basil 1B | MiniBasil | Debug |
 |---|---:|---:|---:|
@@ -46,13 +61,19 @@ Can a block denoiser decide how many times to reuse its transformer core without
 | Denoising block | 32 | 8 | 8 |
 | Layers at four loops, one readout | 29 | 12 | 12 |
 
-The network has untied embeddings and head, full multi-head attention, RoPE, gated adaptive LayerNorm, GELU and a noise-initialized core with diagonal gated reinjection. Training draws one depth uniformly from 1–4 per microbatch and backpropagates through all visits. Latent self-conditioning adds detached pre-final-norm states to the noisy embeddings; these states never cross block boundaries at generation.
+The reference study uses six unique transformer layers, RoPE, multi-head attention, GELU, adaptive LayerNorm and a diagonal gated write. The general trainer supports variable depth; the final story series trained at **fixed four**. The arithmetic and story experiments use different 4,096-entry tokenizers.
 
-For each block, draw $t\sim U[.001,1]$ and keep each token with probability $\alpha=.001+.999(1-t)$, otherwise replace uniformly. The denoiser sees its own noisy block and strictly earlier clean blocks. With true and model noisy probabilities divided by their respective masses at the observed token ($r_j,s_j$), the exact tokenwise negative DUO ELBO is
-$$-\frac{\dot\alpha}{V\alpha}\sum_j (s_j-r_j+r_j\log(r_j/s_j)).$$
-We average scored tokens, excluding extra batch-tail padding. The reference-style default scores alignment PAD. The [1M pilot](configs/pilot.toml) instead excludes all PAD from the numerator and denominator while retaining alignment corruption and EOS supervision. SFT scores replies only. AR controls use shifted next-token cross-entropy. See [the derivation and parameter accounting](docs/reference.md) and [oracle test](tests/test_model.py).
+```mermaid
+flowchart TD
+    A["Start with eight uniform tokens"] --> B["Predict at the chosen depth"]
+    B --> C["Commit the two most confident open positions"]
+    C --> D{"Any positions open?"}
+    D -->|"yes: lower noise, reuse latent"| B
+    D -->|"no"| E["Finish block; truncate at first EOS"]
+    E -->|"more budget and no EOS: reset latent"| A
+```
 
-The exit score is mean normalized entropy confidence, mean maximum probability, or consecutive argmax agreement on open positions. A probe runs the **real shared coda** on a branch; recurrence continues from the original core state. No extra trainable parameters. With $S$ loops and $R$ readouts the cost is $1+2S+3R$ transformer layers per denoising pass: 6/8/10/12 at fixed depths, **21** when probing all depths and never exiting. High confidence can mean confidently wrong answers. Validation selects among policies by measured accuracy and estimated work, not confidence alone.
+Adaptive probes run the real coda and head without replacing the core state. With $S$ core visits and $R$ readouts, each pass executes $1+2S+3R$ layers. Probing every depth and not exiting costs **21**, versus **12** for fixed four. [Architecture, exact DUO math and parameter accounting](docs/reference.md) · [Stopping rules](docs/research_plan.md).
 
 ## Install and verify
 
@@ -66,7 +87,7 @@ uv pip install -r configs/windows-cu128.txt
 uv pip install --no-deps -e .
 $env:CUBLAS_WORKSPACE_CONFIG = ":4096:8"
 python -m minibasil doctor
-python -m pytest -q
+python -m pytest -q tests/test_duo_bundle.py
 ```
 
 On Linux use `source .venv/bin/activate`, `export CUBLAS_WORKSPACE_CONFIG=:4096:8` and install `uv pip install -e ".[dev]"` after the platform-specific torch wheel instead of the Windows snapshot. For CPU-only use the PyTorch CPU index and the same editable dev install. Without shell activation, use `.venv\Scripts\python.exe` directly. If Windows denies access to a shared pytest cache, add `-p no:cacheprovider --basetemp=tmp/pytest-local` with a **new, disposable** directory. The doctor records actual VRAM, driver, runtime, compute capability and a CUDA matmul check. Automatic precision is BF16 when supported, otherwise scaled FP16 on CUDA or FP32 on CPU.
@@ -79,88 +100,59 @@ git -C tmp/basil checkout --detach 4df164f4ad5c331e0c702e3b9184942864496357
 python -m pytest -q tests/test_model.py -k official
 ```
 
-## Short reproducible runs
+## Load the final model
 
-Use fresh output paths. The first command generates data, trains debug pretrain → reasoning SFT → verified short traces, calibrates on validation, evaluates all depths and creates figures. The next two check the full-size model without launching a research-scale job. The profile's `--estimate` **does not** change its 4,096-token training budget.
-
-```powershell
-python -m scripts.smoke --out runs/example
-python -m scripts.profile --device cuda --out runs/check --estimate 100000000
-python -m scripts.validate_checkpoint --checkpoint runs/check/fit/last.pt --data runs/check/data --out runs/check/validation
-```
-
-### Measurements on this laptop
-
-The numbers below are the **original smoke run**, not the [1M pilot](docs/pilot_results.md). The pilot uses larger batches and short sequences without checkpoint recomputation; do not project its runtime from this profile.
-
-Final deterministic full-size profile, seed 42, BF16, two rows × four accumulation steps with activation checkpointing, 512 training questions. The 4,096-token target ended at 4,400 aligned tokens (13 optimizer steps); training-region wall time 22.05 s, 199.5 tokens/s overall, **218.9 tokens/s** excluding two warm-up updates. Peak allocated GPU tensor memory was 335.1 MiB, **482.0 MiB** on a separate max-context, four-loop stress update. These are not total board usage. At the warm rate, 1M tokens would take ~1.27 h and 100M ~127 h **per model/seed**, excluding evaluation, checkpoint I/O and thermal drift.
-
-| Three validation prompts, direct mode | Loops/pass | Layers/question | Est. GFLOP/question | ms/question | Output tok/s | Exact |
-|---|---:|---:|---:|---:|---:|---:|
-| Fixed 1 | 1 | 48 | 5.532 | 333.8 | 47.9 | 0/3 |
-| Fixed 2 | 2 | 64 | 7.348 | 392.4 | 40.8 | 0/3 |
-| Fixed 3 | 3 | 80 | 9.163 | 493.6 | 32.4 | 0/3 |
-| Fixed 4 | 4 | 96 | 10.978 | 640.2 | 25.0 | 0/3 |
-| Adaptive | 1 | 48 | 5.534 | 326.8 | 49.0 | 0/3 |
-
-Smoke settings: 16 generated tokens, two commits per pass, batch one. Validation was reused for the smoke comparison; this is **not an independent test**. Entropy confidence ≥0.01 always exited immediately. The apparent 49.6% work reduction is a degenerate fixed-one policy with zero completed answers. Timing differences at this size are noisy. [Detailed log](docs/experiment_log.md).
-
-## Reproducing the 1M-token pilot
-
-Follow the [diagnostic and overfit procedure](docs/pilot_results.md#reproduction) first. In a fresh output directory, the [pilot driver](experiments/pilot.py) trains from random initialization for exactly 600K aligned pretraining tokens and 400K reply-only SFT tokens, saves a checkpoint and nine validation predictions every 100K, calibrates on 18 validation questions, then evaluates the five modes on 45 common test questions.
+The [inference ZIP](artifacts/minibasil-duo-20m.zip) and [unpacked directory](artifacts/minibasil-duo-20m/) are **local, Git-ignored deliverables**, not files included in a fresh source clone. If supplied separately, unpack the ZIP into `artifacts/`. The CLI uses no training data, network call, Hugging Face model adapter or optimizer. The local release tests skip archive replay if the ZIP is absent.
 
 ```powershell
-python -m experiments.pilot --out runs/pilot-1m
-python -m scripts.pilot_summary --root runs/pilot-1m
+python -m minibasil.inference.bundle artifacts/minibasil-duo-20m --device cpu --budget 16
+python -m minibasil.inference.bundle artifacts/minibasil-duo-20m --device cuda --depth 2 --budget 16 --prompt "The little girl went to the park."
 ```
 
-Use the summary command with `--progress` while training. The completed run scored 668,585 non-PAD targets over 1,435 updates, averaging 3,124 aligned tokens/s and peaking at 1,415 MiB allocated. See [the results](docs/pilot_results.md#held-out-comparison) before considering larger runs.
+Actual CPU output (seed 42, four loops), not edited for fluency:
 
-## Data and training
+> **Prompt:** Once upon a time, there was a
+>
+> **Continuation:** little named named. He loved to play with it and help him. One day
+
+Both the prompt length **in tokenizer IDs** and the output budget must be positive multiples of eight, totaling at most 256. The CLI adds no BOS or silent padding. Greedy commitment still depends on random initialization and recurrent states; set the seed. Do not expect identical outputs across devices.
+
+```python
+from pathlib import Path
+from minibasil.inference.bundle import complete, load_bundle
+
+model, tok = load_bundle("artifacts/minibasil-duo-20m", device="cpu")
+reply = complete(model, tok, "Once upon a time, there was a", depth=4, budget=16)
+print(reply["text"], reply["stats"]["layers"])
+
+# Alternative: load the original trusted, optimizer-bearing training checkpoint.
+from training.train import load_model
+from tokenizers import Tokenizer
+
+original, state = load_model(Path("runs/duo-final/duo/tokens-20000000.pt"), "cpu")
+story_tok = Tokenizer.from_file("runs/stories/data/tokenizer.json")
+assert state["tokens"] == 20_000_000
+assert complete(original, story_tok, reply["prompt"], budget=16)["ids"] == reply["ids"]
+```
+
+With the original local checkpoint and tokenizer available, verify without training:
 
 ```powershell
-python -m minibasil data --data artifacts/data --train 2000 --held 180 --seed 17
-python -m minibasil train --out runs/pre --tokens 1024
-python -m minibasil train --out runs/pre --tokens 2048 --resume
-python -m minibasil train --stage sft --init runs/pre/last.pt --out runs/sft --tokens 1024 --auxiliary 0.2
-python -m minibasil train --stage short --init runs/sft/last.pt --out runs/short --tokens 1024 --lr 0.0001
+python -m scripts.export_duo --verify-only --device both
 ```
 
-- [Generator](data/synthetic.py): exact integers, rational fractions, one-variable equations, arithmetic sequences, multi-operation expressions and word problems. Python answers are cross-checked with SymPy. Dedupe uses prompt text and canonical task/operand IDs, including commutative pairs. Independent deterministic split streams produce train, validation, test, OOD operands (1,000–4,999 vs 1–999), held-out wording and longer compositions. This prevents exact duplicates, not all algebraically equivalent subexpressions.
-- [Tokenizer](data/tokenize.py): train-only byte-level BPE with a deterministic alphabet/trigram coverage corpus to reach exactly 4,096 entries even on smoke data. Individual digits and operators cannot merge into adjacent text. Special tokens specify direct or trace response, reply boundary, final answer and EOS. One aligned document per row. Split and tokenizer hashes bind checkpoints to data.
-- [Trainer](training/train.py): default [debug config](configs/debug.toml); pass `--config configs/mini.toml` for 15M. Set `--batch`, `--accum`, `--seed`, `--precision`, `--validate-every` or `--lr`; `--fixed 1` through `--fixed 4` for fixed training, `--self-cond 0` for the no-feedback training ablation. `--auxiliary` weights the mean earlier-depth objective. AdamW replaces Basil's matrix Muon/AdamW mixture. No EMA or schedule by default.
-- Budgets count aligned document tokens including prompts, not extra batch padding. By default finish the optimizer step that crosses the target. The pilot instead samples whole documents to meet exact 100K boundaries. Resume with the original settings and a larger **total** budget. Checkpoints contain optimizer, scaler, step, cumulative work, config and dataset fingerprint; random streams are reconstructed per step. `--init` starts a new optimizer stage. Validation loss uses a fixed small subset (up to four batches). Calibration can reuse validation prompts but never test prompts.
+Use `--device cpu` without CUDA. For a **new** export use `python -m scripts.export_duo --out artifacts/verified-copy --device both`. Existing exports are not overwritten. [File hashes, offline usage and verification scope](docs/release.md).
 
-## Calibration and evaluation
+## Research archive
 
-```powershell
-python -m minibasil calibrate --checkpoint runs/short/last.pt --out runs/cal --limit 9 --budget 48 --fast
-python -m minibasil evaluate --checkpoint runs/short/last.pt --policy runs/cal/policy.json --split validation --out runs/val --limit 9 --budget 48
-python -m minibasil report runs/val --out runs/plots
-```
+| Topic | Reports |
+|---|---|
+| Reproduction and data | [Source audit](docs/reference.md) · [Opt-in reproduction commands](docs/reproduction.md) · [Protocol](docs/research_plan.md) |
+| Math | [Pilot](docs/pilot_results.md) · [Arithmetic curriculum](docs/arithmetic.md) · [Numerical head](docs/numerical.md) · [Token-value score](docs/token_value.md) · [Full corruption and graded baselines](docs/baseline.md) |
+| Language modeling | [AR/CE/DUO comparison](docs/stories.md) · [Learning-rate sweep](docs/story_sweep.md) · [Sampler and 1M](docs/story_pilot.md) |
+| Decoding | [Commitment order and oracle repair](docs/story_decoding.md) · [1.5M continuation](docs/story_continuation.md) · [Conditioning and depth](docs/story_noise.md) |
+| Final comparisons | [CE alignment](docs/story_alignment.md) · [CE through 5M](docs/story_scale.md) · [DUO through 20M](docs/duo_final.md) |
 
-Remove `--fast` for the full threshold/probe grid. Use the same `--budget` (multiple of eight), `--commit` (default one), and optional `--direct` at calibration and evaluation. An adaptive comparison requires a validation policy bound to the checkpoint, tokenizer/data, precision and generation settings. Evaluation without it runs fixed depths only. Use distinct directories for each split. `--split gsm8k` optionally downloads only the [official test file](https://github.com/openai/grade-school-math/blob/master/grade_school_math/data/test.jsonl), checks count and training overlap and records its hash. Context overflow counts as failure and is reported, never silently truncated. No benchmark training importer exists.
+The continuation from 1.5M to 20M took 1.674 timed GPU-hours at 3,070 input slots/s, peaking at 989.2 MiB allocated. No new fits are scheduled. The full suite (`python -m pytest -q -p no:cacheprovider`) includes small optimizer-update tests; it is not needed for inference. [Machine-readable aggregates](docs/results.json) and figures are tracked; large local run files are not. Earlier recommendations in dated reports describe decisions at the time, not pending work.
 
-Outputs under `runs/` include configuration, JSONL training history, atomic `last.pt`, summarized and per-question JSON, policy candidates, paired intervals and PNG/vector PDF plots. The primary measurements are exact match, completion, actual loops/layers/readouts, estimated operations including early exits, synchronized elapsed time, generated tokens/s, correct answers/minute, peak allocated GPU memory and training GPU-hours. Full prefixes are reprocessed deliberately; results are not representative of an optimized cached engine.
-
-## Controlled experiments — opt in only
-
-[Study driver](experiments/study.py) uses independent training seeds 42/43/44 by default. For a small exercise, use `--config configs/debug.toml --seeds 42`. The following is a **protocol example, not a completed run**. Fit once, freeze policies, then evaluate. Scale data and budgets only after profiling. With 180 held-out prompts the full calibration grid alone can be expensive.
-
-```powershell
-python -m experiments.study fit --root runs/matched --families mini ar loop-ar diffusion --tokens 4096 2048 1024
-python -m experiments.study calibrate --root runs/matched --budget 64
-foreach ($split in "test","ood_range","ood_template","ood_composition") {
-    python -m experiments.study evaluate --root runs/matched --families mini ar loop-ar diffusion --budget 64 --split $split
-}
-```
-
-Parameter matching adjusts only FFN width: AR 1,778 (14,895,660 parameters), looped AR 1,746 (14,896,236), nonrecurrent diffusion 1,568 (14,896,192). For **compute matching**, replace `--tokens` with three stage budgets, e.g. `--flops 2e12 1e12 5e11`, under a different root. This retains width 1,536 and stops on estimated training work, not equal wall time. Check actual overshoot; small budgets are coarse. Single-stage equivalent: `python -m minibasil train --config configs/mini.toml --family ar --match compute --flops 2e12 --out runs/ar-work`. Inference is compared on measured cost/accuracy curves, not forced equal by hiding overhead.
-
-Separate experimental implementations: `python -m experiments.posttrain rl --checkpoint runs/short/last.pt --out runs/rl` or substitute `tsd` and use a new output directory. These train only on verified synthetic training prompts. No checkpoint is emitted if every reward group is uninformative or no correct trajectory exists. The tests exercise update paths with scripted rewards, **not** learned performance.
-
-## Interpretation and attribution
-
-Success was specified before test evaluation: at least 20% less estimated inference work on actual trajectories and ≤2 percentage points loss in ID accuracy relative to fixed-four, with latency reported separately. Report paired uncertainty, OOD and failure modes even for negative results. Tiny or zero-accuracy baselines cannot establish preservation. See [protocol](docs/research_plan.md).
-
-Based on Miele et al., [Basil 1B](https://arxiv.org/abs/2612.37545v1), and [Rhine AI Lab's implementation](https://github.com/Rhine-AI-Lab/basil/tree/4df164f4ad5c331e0c702e3b9184942864496357). See [reference audit](docs/reference.md) for exact source paths, parameter derivation and deviations. This project does not reproduce the original training scale, accelerator kernels, teacher data, expert merging or published benchmark scores.
+Based on Miele et al., [Basil 1B](https://arxiv.org/abs/2612.37545v1), and [the pinned Rhine AI Lab source](https://github.com/Rhine-AI-Lab/basil/tree/4df164f4ad5c331e0c702e3b9184942864496357). MiniBasil does not reproduce the original training scale, teacher data, accelerator kernels, expert merging or benchmark results.
